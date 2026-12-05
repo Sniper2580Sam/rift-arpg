@@ -12,6 +12,7 @@ import { makeRng } from "../sim/rng";
 import { RARITY_COLOR, SpriteBank } from "./sprites";
 import { BUILD_SLOTS, CharSave, Profile, STASH_SIZE, WEEKLY_TIER, char, isoWeek, seasonStats, xpProgress } from "./profile";
 import { KEY_LABELS } from "./input";
+import { Builder } from "./builder";
 declare const OFFLINE_TEST: boolean;
 import type { HubOp } from "../shared/ops";
 
@@ -158,7 +159,10 @@ export class UI {
   fxTry = "";
   /** a decoration being previewed in the shop, shown beside your hero */
   decorTry = "";
-  constructor(private bank: SpriteBank) {}
+  /** Looks tab: the character builder (hero) or cosmetics (outfit) */
+  looksSub: "hero" | "outfit" = "hero";
+  private builder: Builder;
+  constructor(private bank: SpriteBank) { this.builder = new Builder(bank); }
 
   hide() { this.root.innerHTML = ""; this.root.className = ""; this.invOpen = false; }
 
@@ -189,7 +193,7 @@ export class UI {
         : gear());
     }
     if (this.tab === "skills") body = subBar(SKILL_SUBS, this.skillSub, "data-ssub") + this.skillsTab(c);
-    if (this.tab === "looks") body = this.looksTab(p);
+    if (this.tab === "looks") body = subBar([["hero", "Hero"], ["outfit", "Outfit"]], this.looksSub, "data-lsub") + (this.looksSub === "hero" ? this.builder.html(p) : this.looksTab(p));
     if (this.tab === "shop") body = this.shopTab(p, H);
     if (this.tab !== "shop") { this.tryOn = {}; this.fxTry = ""; }
     if (this.tab === "journey") body = subBar([["feats", "Feats"], ["collection", "Collection"]], this.journeySub, "data-jsub") + (this.journeySub === "collection" ? this.collectionHtml(p) : this.journeyTab(p));
@@ -206,6 +210,7 @@ export class UI {
     this.root.querySelectorAll<HTMLElement>("[data-tab]").forEach((el) => el.onclick = () => { this.tab = el.dataset.tab as Tab; this.sel = null; this.rerollState = null; this.showHub(p, H); });
     this.root.querySelectorAll<HTMLElement>("[data-gsub]").forEach((el) => el.onclick = () => { this.gearSub = el.dataset.gsub as GearSub; this.sel = null; this.rerollState = null; this.showHub(p, H); });
     this.root.querySelectorAll<HTMLElement>("[data-jsub]").forEach((el) => el.onclick = () => { this.journeySub = el.dataset.jsub as "feats" | "collection"; this.showHub(p, H); });
+    this.root.querySelectorAll<HTMLElement>("[data-lsub]").forEach((el) => el.onclick = () => { this.looksSub = el.dataset.lsub as "hero" | "outfit"; this.showHub(p, H); });
     this.root.querySelectorAll<HTMLElement>("[data-ssub]").forEach((el) => el.onclick = () => { this.skillSub = el.dataset.ssub as SkillSub; this.showHub(p, H); });
     const re = () => this.showHub(p, H);
     const cl = this.root.querySelector<HTMLElement>("#hub-close"); if (cl) cl.onclick = () => H.close!();
@@ -246,7 +251,8 @@ export class UI {
       });
       const pr = this.root.querySelector<HTMLElement>("[data-pg-reset]"); if (pr) pr.onclick = () => { H.op?.({ t: "paragon", reset: true }); re(); };
     }
-    if (this.tab === "looks" || this.tab === "shop") this.bindLooks(p, H, re);
+    if (this.tab === "looks" && this.looksSub === "hero") this.builder.bind(this.root, p, H.op, re);
+    else if (this.tab === "looks" || this.tab === "shop") this.bindLooks(p, H, re);
     if (this.tab === "settings") { this.bindSettings(p, H, re); this.bindDrive(); }
   }
 
