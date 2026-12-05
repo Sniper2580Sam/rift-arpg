@@ -627,6 +627,34 @@
       "hi": "Long"
     },
     {
+      "id": "neckLength",
+      "name": "Neck length",
+      "group": "body",
+      "lo": "Short",
+      "hi": "Long"
+    },
+    {
+      "id": "neckWidth",
+      "name": "Neck width",
+      "group": "body",
+      "lo": "Thin",
+      "hi": "Thick"
+    },
+    {
+      "id": "handSize",
+      "name": "Hands",
+      "group": "body",
+      "lo": "Small",
+      "hi": "Large"
+    },
+    {
+      "id": "footSize",
+      "name": "Feet",
+      "group": "body",
+      "lo": "Small",
+      "hi": "Large"
+    },
+    {
       "id": "headSize",
       "name": "Head size",
       "group": "head",
@@ -730,6 +758,13 @@
       "group": "face",
       "lo": "Flat",
       "hi": "Hooked"
+    },
+    {
+      "id": "noseTip",
+      "name": "Nose tip",
+      "group": "face",
+      "lo": "Down",
+      "hi": "Up"
     },
     {
       "id": "mouthWidth",
