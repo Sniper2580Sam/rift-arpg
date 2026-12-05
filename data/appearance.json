@@ -1,4 +1,14 @@
 {
+  "sex": [
+    {
+      "id": "male",
+      "name": "Male"
+    },
+    {
+      "id": "female",
+      "name": "Female"
+    }
+  ],
   "body": [
     {
       "id": "slim",
@@ -510,6 +520,7 @@
   "nameMax": 16,
   "defaults": {
     "ashknight": {
+      "sex": "male",
       "body": "broad",
       "height": "medium",
       "head": "square",
@@ -523,6 +534,7 @@
       "voice": "gravel"
     },
     "gloomstalker": {
+      "sex": "female",
       "body": "slim",
       "height": "tall",
       "head": "oval",
@@ -536,6 +548,7 @@
       "voice": "steady"
     },
     "stormcaller": {
+      "sex": "male",
       "body": "average",
       "height": "medium",
       "head": "long",
@@ -549,6 +562,7 @@
       "voice": "deep"
     },
     "bonewright": {
+      "sex": "male",
       "body": "stout",
       "height": "short",
       "head": "round",
@@ -597,6 +611,20 @@
       "group": "body",
       "lo": "Flat",
       "hi": "Full"
+    },
+    {
+      "id": "bust",
+      "name": "Bust",
+      "group": "body",
+      "lo": "Smaller",
+      "hi": "Fuller"
+    },
+    {
+      "id": "glutes",
+      "name": "Glutes",
+      "group": "body",
+      "lo": "Flatter",
+      "hi": "Rounder"
     },
     {
       "id": "waist",
@@ -788,5 +816,6 @@
       "hi": "Old"
     }
   ],
-  "sliderMax": 100
+  "sliderMax": 100,
+  "sexNote": "Sliders are relative to the chosen sex's base body (0 = that base). Renderers keep every slider value inside a natural, rounded shape range."
 }

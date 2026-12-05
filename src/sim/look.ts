@@ -3,7 +3,7 @@
 import appearanceJson from "../../data/appearance.json";
 
 export interface LookOpt { id: string; name: string; c?: string; glow?: boolean; kind?: string; pitch?: number; wave?: string; wobble?: boolean }
-export const LOOK_FIELDS = ["body", "height", "head", "face", "skin", "eyes", "eyes2", "brows", "hair", "hairColor", "beard", "markColor", "voice"] as const;
+export const LOOK_FIELDS = ["sex", "body", "height", "head", "face", "skin", "eyes", "eyes2", "brows", "hair", "hairColor", "beard", "markColor", "voice"] as const;
 export type LookField = (typeof LOOK_FIELDS)[number];
 
 export interface Look {
@@ -11,6 +11,8 @@ export interface Look {
   v: 1;
   /** hero name shown over the hero and in co-op (empty: the account name) */
   name: string;
+  /** male | female: picks the base body the sliders shape (any style can go with either) */
+  sex: string;
   body: string; height: string; head: string; face: string; skin: string;
   /** eye colour, and the second eye's colour (same id: no heterochromia) */
   eyes: string; eyes2: string;
@@ -27,7 +29,7 @@ export interface LookSlider { id: string; name: string; group: "body" | "head" |
 const A = appearanceJson as unknown as Record<string, any>;
 /** option lists per field (eyes2 shares the eye list) */
 export const LOOK_OPTS: Record<LookField | "marks", LookOpt[]> = {
-  body: A.body, height: A.height, head: A.head, face: A.face, skin: A.skin, eyes: A.eyes, eyes2: A.eyes, brows: A.brows,
+  sex: A.sex, body: A.body, height: A.height, head: A.head, face: A.face, skin: A.skin, eyes: A.eyes, eyes2: A.eyes, brows: A.brows,
   hair: A.hair, hairColor: A.hairColor, beard: A.beard, marks: A.marks, markColor: A.markColor, voice: A.voice,
 };
 export const LOOK_MAX_MARKS: number = A.maxMarks;
@@ -73,7 +75,8 @@ export function cleanLook(raw: unknown, cls: string): Look {
 /** A random look (the builder's dice). rnd returns [0, 1). Keeps the name. */
 export function randomLook(rnd: () => number, name = ""): Look {
   const any = (f: LookField | "marks") => { const o = LOOK_OPTS[f]; return o[Math.floor(rnd() * o.length)].id; };
-  const l: Look = { v: 1, name, body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice"), sliders: {} };
+  const l: Look = { v: 1, name, sex: any("sex"), body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice"), sliders: {} };
+  if (l.sex === "female" && rnd() < 0.9) l.beard = "none";
   l.eyes2 = rnd() < 0.08 ? any("eyes2") : l.eyes;
   const n = rnd() < 0.4 ? 0 : 1 + Math.floor(rnd() * LOOK_MAX_MARKS);
   const pool = LOOK_OPTS.marks.map((m) => m.id);
