@@ -337,3 +337,13 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 ## 2026-11-25: Redeem codes (Samuel)
 - Shop → Redeem code adds Aether once per account. Codes live in data/shop.json as hashes only. First code: 100,000 Aether for Samuel (given to him in chat, not stored in the repo).
 - Theme visits were refused on hosted builds even when alone (co-op being available counted as being in a room). Fixed.
+
+## 2026-12-05: Sound engine, slice 1 (engine, mixer, new SFX)
+- Code in src/client/audio/: engine (one AudioContext, master limiter, music/sfx/ui/ambience buses), sounds (the bank), events (sim event → sound, the one hook main.ts calls), mixer (volume sliders), voice (hero barks per voice preset). src/client/audio.ts is the public face.
+- Every sound is synthesized in code and rendered once into a buffer with OfflineAudioContext at 32 kHz, in the background after the first tap. Playing is one buffer source + gain + pan, which keeps iPhone CPU low. A sound asked for before it is rendered is skipped once.
+- Voice limit 18 on iPhone, 32 elsewhere; loot and bosses steal slots from hits and swings. Per-sound cooldowns and copy limits stop hit spam.
+- Positional: pans by x offset from your hero and fades out past ~700 units. Loot pans but never fades.
+- iPhone: unlock on tap, resume after the app is backgrounded or interrupted, audio session "ambient" (silent switch mutes it, your own music keeps playing).
+- Volumes are per device (localStorage rift-arpg.audio.v1); the existing Sound on/off stays in the profile.
+- Audio reads sim events only and never writes to the sim, so lockstep stays deterministic.
+- Next slices: adaptive music (hideout, rifts, guardians, bosses), ambience per map.
