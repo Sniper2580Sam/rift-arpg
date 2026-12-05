@@ -1,7 +1,7 @@
 // Character builder portrait: a head-and-shoulders bust drawn in code from a Look. A stand-in until the
 // painted hero-part layers land (see DECISIONS.md); the layer order is the same so it can be swapped.
 // turn: -1 (facing left) .. 0 (front) .. 1 (facing right). Visual only.
-import { Look, lookColor, lookOpt } from "../sim/look";
+import { Look, lookColor, lookOpt, slider } from "../sim/look";
 
 const shade = (hex: string, k: number) => {
   const n = parseInt(hex.slice(1), 16), f = (v: number) => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
@@ -33,11 +33,18 @@ const FACE: Record<string, { eye: number; tilt: number; brow: number; btilt: num
 /** Draws the bust centred on (cx, cy) = middle of the face. s = scale (1 = head about 50px tall). */
 export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, cy: number, s: number, turn: number, t: number, outfit = "#3b2d3a") {
   const skin = lookColor(l, "skin"), hair = lookColor(l, "hairColor"), ink = lookColor(l, "markColor");
-  const H = HEAD[l.head] ?? HEAD.oval, F = FACE[l.face] ?? FACE.stern, bw = BODY_W[l.body] ?? 1;
-  const neck = HEIGHT_NECK[l.height] ?? 0;
+  const S = (id: string) => slider(l, id);
+  // presets, then the fine-tune sliders on top
+  const H0 = HEAD[l.head] ?? HEAD.oval, F0 = FACE[l.face] ?? FACE.stern;
+  const H = { brow: H0.brow * (1 + S("forehead") * 0.06), cheek: H0.cheek * (1 + S("cheekbones") * 0.1), jaw: H0.jaw * (1 + S("jawWidth") * 0.22), chin: Math.max(2, H0.chin * (1 + S("jawWidth") * 0.4)), hh: H0.hh * (1 + S("chin") * 0.08) };
+  const age = S("age");
+  const F = { ...F0, eye: F0.eye * (1 + S("eyeSize") * 0.25), tilt: F0.tilt + S("eyeTilt") * 0.25, brow: F0.brow + S("browHeight") * 2, lines: Math.max(0, Math.round(F0.lines + age * 2.5)) };
+  const bw = (BODY_W[l.body] ?? 1) * (1 + S("shoulders") * 0.15 + S("weight") * 0.1 + S("muscle") * 0.06);
+  const neck = (HEIGHT_NECK[l.height] ?? 0) + S("height") * 3;
   const breathe = Math.sin(t * 1.6) * 0.6;
   const fx = turn * 7; // features slide toward the side the hero faces
   const near = (side: number) => 1 - Math.max(0, -side * turn) * 0.4; // far-side features shrink
+  const hs = 1 + S("headSize") * 0.1;
   g.save(); g.translate(cx, cy + breathe * 0.3); g.scale(s, s); g.lineCap = "round"; g.lineJoin = "round";
 
   // 1. hair (back)
@@ -61,7 +68,8 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   g.quadraticCurveTo(sw, bodyTop, 10, bodyTop - 2); g.closePath(); g.fill();
   g.strokeStyle = shade(outfit, -0.5); g.lineWidth = 1.5; g.beginPath(); g.moveTo(-8, bodyTop); g.lineTo(0, bodyTop + 10); g.lineTo(8, bodyTop); g.stroke();
 
-  // 3. head
+  // 3. head (head size scales everything above the neck)
+  g.save(); g.scale(hs, hs);
   const headPath = () => {
     g.beginPath(); g.moveTo(0, -H.hh);
     g.bezierCurveTo(H.brow * 0.7, -H.hh, H.brow, -H.hh * 0.6, H.brow, -H.hh * 0.25);
@@ -74,7 +82,9 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   // ears (the far one hides behind the head when turned)
   for (const side of [-1, 1]) {
     if (side * turn < -0.55) continue;
-    g.fillStyle = shade(skin, -0.1); g.beginPath(); g.ellipse(side * (H.cheek - 1) - turn * 3, 0, 4 * near(side), 7, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = shade(skin, -0.1); g.beginPath(); const es = 1 + S("earSize") * 0.3, ep = Math.max(0, S("earPoint"));
+    g.ellipse(side * (H.cheek - 1) - turn * 3, 0, 4 * near(side) * es, 7 * es, 0, 0, Math.PI * 2); g.fill();
+    if (ep > 0) { g.beginPath(); g.moveTo(side * (H.cheek + 1) - turn * 3, -4 * es); g.lineTo(side * (H.cheek + 3 + ep * 7) - turn * 3, -9 * es - ep * 6); g.lineTo(side * (H.cheek - 1) - turn * 3, -6 * es); g.fill(); }
   }
   const sg = g.createRadialGradient(fx * 0.6 - 4, -6, 4, 0, 0, H.hh * 1.2);
   sg.addColorStop(0, shade(skin, 0.12)); sg.addColorStop(0.7, skin); sg.addColorStop(1, shade(skin, -0.3));
@@ -85,12 +95,13 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   if (Math.abs(turn) > 0.05) { const tg = g.createLinearGradient(-turn * H.cheek, 0, turn * H.cheek * 0.2, 0); tg.addColorStop(0, `rgba(0,0,0,${0.3 * Math.abs(turn)})`); tg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = tg; g.fillRect(-40, -40, 80, 80); }
 
   // 4. face: eyes, brows, nose, mouth, lines, marks
-  const eyeY = -3, eyeX = 8.5;
+  const eyeY = -3, eyeX = 8.5 * (1 + S("eyeSpacing") * 0.15);
   for (const side of [-1, 1]) {
     const k = near(side), ex = side * eyeX * (1 - Math.abs(turn) * 0.15) + fx, er = 3.4 * F.eye * k;
     const col = lookColor(l, side < 0 ? "eyes" : "eyes2"), glow = lookOpt("eyes", side < 0 ? l.eyes : l.eyes2)?.glow;
     const blink = (t % 4.2) < 0.12 ? 0.15 : 1;
     g.save(); g.translate(ex, eyeY); g.rotate(-side * F.tilt); g.scale(1, blink);
+    if (S("eyeDepth") > 0) { g.fillStyle = `rgba(0,0,0,${0.18 * S("eyeDepth")})`; g.beginPath(); g.ellipse(0, -1, er * 2, er * 1.4, 0, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = "#f4efe6"; g.beginPath(); g.ellipse(0, 0, er * 1.5, er * 0.95, 0, 0, Math.PI * 2); g.fill();
     if (glow) { g.shadowColor = col; g.shadowBlur = 8; }
     g.fillStyle = col; g.beginPath(); g.arc(turn * 1.2, 0, er * 0.8, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
@@ -111,10 +122,11 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   }
   // nose
   g.strokeStyle = shade(skin, -0.35); g.lineWidth = 1.3;
-  g.beginPath(); g.moveTo(fx * 1.1 + turn * 2, eyeY + 2); g.quadraticCurveTo(fx * 1.3 + turn * 4, 8, fx * 1.1 + turn * 1.5, 10); g.lineTo(fx * 1.1 - 3 + turn * 2, 10.5); g.stroke();
+  const nl = 10 + S("noseLength") * 3, nw = 3 * (1 + S("noseWidth") * 0.5), nb = S("noseBridge") * 2.5;
+  g.beginPath(); g.moveTo(fx * 1.1 + turn * 2, eyeY + 2); g.quadraticCurveTo(fx * 1.3 + turn * 4 + nb, nl * 0.8, fx * 1.1 + turn * 1.5, nl); g.lineTo(fx * 1.1 - nw + turn * 2, nl + 0.5); g.stroke();
   // mouth
-  const my = 16 + (H.hh - 25) * 0.4, mw = 6.5 * (1 - Math.abs(turn) * 0.25);
-  g.strokeStyle = shade(skin, -0.45); g.lineWidth = 1.6;
+  const my = 16 + (H.hh - 25) * 0.4 + S("noseLength") * 1.5, mw = 6.5 * (1 + S("mouthWidth") * 0.3) * (1 - Math.abs(turn) * 0.25);
+  g.strokeStyle = shade(skin, -0.45); g.lineWidth = 1.6 * (1 + S("lips") * 0.6);
   g.beginPath(); g.moveTo(fx - mw, my - F.mouth); g.quadraticCurveTo(fx, my + F.mouth * 1.5, fx + mw, my - F.mouth); g.stroke();
   // age lines
   g.strokeStyle = shade(skin, -0.22); g.lineWidth = 0.9;
@@ -128,7 +140,7 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
 
   // 6. hair (front)
   drawHairFront(g, l.hair, hair, H, turn, t);
-  g.restore();
+  g.restore(); g.restore();
 }
 
 function drawMark(g: CanvasRenderingContext2D, m: string, fx: number, turn: number, skin: string, ink: string, H: { cheek: number; hh: number }, t: number) {
