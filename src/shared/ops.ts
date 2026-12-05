@@ -1,6 +1,7 @@
 // Hub operations on a profile. The offline build runs them locally; the live build runs them on the
 // client (instant feedback) AND on the server, whose copy is the one that counts.
 import { makeRng } from "../sim/rng";
+import { cleanLook } from "../sim/look";
 import { codeHash } from "./codes";
 import { LootRules, cleanRules } from "../sim/sim";
 import { passiveCanAdd, passiveCanRemove, runeLevel, talentCanAdd, talentPoints, talentRespec, subclassOf, SET, setComplete, SlotType, LEGENDARY, RELIC_SLOTS, RelicSlot, lifeStats, relicSlotOf, relicUnlock, SHOP, GEMS, ITEMS, RIFT, paragonSpent, CLASSES, COSMETICS, COS_KINDS, CosKind, EquipSlot, HIDEOUT, LOADOUT_SIZE, SKILL, cosAccess, ownsKey, shopCatalogue, hideoutPreset, hideoutTheme, presetDecor, HideoutLayout, validLoadout, VFX } from "../sim/data";
@@ -40,6 +41,7 @@ export type HubOp =
   | { t: "craftRandom"; slot: string; rarity: "rare" | "legendary" }
   | { t: "lootRules"; rules?: LootRules; save?: string; load?: number; del?: number }
   | { t: "hideout"; theme?: string; place?: { id: string; x: number; y: number }; remove?: number; layout?: string; props?: boolean; design?: HideoutLayout }
+  | { t: "look"; look: unknown }
   | { t: "newSeason" }
   | { t: "reset" };
 
@@ -111,6 +113,7 @@ export function applyHubOp(p: Profile, op: HubOp): boolean | Profile {
       c.slotCrit[op.slot] = rollSlotCrit(op.slot, n, c.slotCrit[op.slot]); c.slotCritRolls[op.slot] = n + 1;
       return true;
     }
+    case "look": c.look = cleanLook(op.look, c.cls); return true;
     case "setting":
       if (op.k === "filter") { if (!FILTERS.has(op.v)) return false; p.filter = op.v; return true; }
       if (op.k === "pet") { if (!p.unlockedPets.includes(op.v)) return false; p.pet = op.v; return true; }

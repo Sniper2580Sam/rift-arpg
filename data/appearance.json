@@ -1,0 +1,140 @@
+{
+  "body": [
+    { "id": "slim", "name": "Slim" },
+    { "id": "average", "name": "Average" },
+    { "id": "athletic", "name": "Athletic" },
+    { "id": "broad", "name": "Broad" },
+    { "id": "stout", "name": "Stout" }
+  ],
+  "height": [
+    { "id": "short", "name": "Short" },
+    { "id": "medium", "name": "Medium" },
+    { "id": "tall", "name": "Tall" }
+  ],
+  "head": [
+    { "id": "oval", "name": "Oval" },
+    { "id": "round", "name": "Round" },
+    { "id": "square", "name": "Square" },
+    { "id": "long", "name": "Long" },
+    { "id": "heart", "name": "Heart" },
+    { "id": "angular", "name": "Angular" }
+  ],
+  "face": [
+    { "id": "stern", "name": "Stern" },
+    { "id": "gentle", "name": "Gentle" },
+    { "id": "sharp", "name": "Sharp" },
+    { "id": "weathered", "name": "Weathered" },
+    { "id": "youthful", "name": "Youthful" },
+    { "id": "hollow", "name": "Hollow" },
+    { "id": "proud", "name": "Proud" },
+    { "id": "grim", "name": "Grim" }
+  ],
+  "skin": [
+    { "id": "porcelain", "name": "Porcelain", "c": "#f3dccb" },
+    { "id": "fair", "name": "Fair", "c": "#eac3a6" },
+    { "id": "rose", "name": "Rose", "c": "#e0ad94" },
+    { "id": "sand", "name": "Sand", "c": "#d4a37a" },
+    { "id": "olive", "name": "Olive", "c": "#b98a5e" },
+    { "id": "bronze", "name": "Bronze", "c": "#a06d45" },
+    { "id": "umber", "name": "Umber", "c": "#7d4f31" },
+    { "id": "ebony", "name": "Ebony", "c": "#553423" },
+    { "id": "ash", "name": "Ash-touched", "c": "#9a958f" },
+    { "id": "pale-blue", "name": "Rift-pale", "c": "#b9c8d8" },
+    { "id": "ember", "name": "Ember-born", "c": "#b8523d" },
+    { "id": "moss", "name": "Moss-kin", "c": "#7f9a6a" }
+  ],
+  "eyes": [
+    { "id": "brown", "name": "Brown", "c": "#5a3a22" },
+    { "id": "hazel", "name": "Hazel", "c": "#8a6a2e" },
+    { "id": "green", "name": "Green", "c": "#3f7a45" },
+    { "id": "blue", "name": "Blue", "c": "#3d6fb0" },
+    { "id": "grey", "name": "Grey", "c": "#8a8f99" },
+    { "id": "amber", "name": "Amber", "c": "#d08a1c" },
+    { "id": "violet", "name": "Violet", "c": "#7a4ab0" },
+    { "id": "ember", "name": "Ember glow", "c": "#ff8a1f", "glow": true },
+    { "id": "frost", "name": "Frost glow", "c": "#9be0ff", "glow": true },
+    { "id": "void", "name": "Void", "c": "#1a0f24" }
+  ],
+  "brows": [
+    { "id": "none", "name": "None" },
+    { "id": "straight", "name": "Straight" },
+    { "id": "arched", "name": "Arched" },
+    { "id": "thick", "name": "Thick" },
+    { "id": "angled", "name": "Angled" },
+    { "id": "split", "name": "Scar-split" }
+  ],
+  "hair": [
+    { "id": "bald", "name": "Bald" },
+    { "id": "shaved", "name": "Shaved" },
+    { "id": "cropped", "name": "Cropped" },
+    { "id": "swept", "name": "Swept" },
+    { "id": "shoulder", "name": "Shoulder length" },
+    { "id": "long", "name": "Long" },
+    { "id": "braid", "name": "Braid" },
+    { "id": "ponytail", "name": "Ponytail" },
+    { "id": "topknot", "name": "Topknot" },
+    { "id": "mohawk", "name": "Mohawk" },
+    { "id": "curls", "name": "Curls" },
+    { "id": "locs", "name": "Locs" }
+  ],
+  "hairColor": [
+    { "id": "black", "name": "Black", "c": "#1e1a1c" },
+    { "id": "dark-brown", "name": "Dark brown", "c": "#3e2a1e" },
+    { "id": "brown", "name": "Brown", "c": "#6a4630" },
+    { "id": "auburn", "name": "Auburn", "c": "#8a3a22" },
+    { "id": "copper", "name": "Copper", "c": "#b8622e" },
+    { "id": "blonde", "name": "Blonde", "c": "#d8b46a" },
+    { "id": "ash-blonde", "name": "Ash blonde", "c": "#c8bfa2" },
+    { "id": "grey", "name": "Grey", "c": "#8f8c88" },
+    { "id": "white", "name": "White", "c": "#ece8e0" },
+    { "id": "ember", "name": "Ember red", "c": "#d8402a" },
+    { "id": "rift-blue", "name": "Rift blue", "c": "#3f6fd0" },
+    { "id": "violet", "name": "Violet", "c": "#7a4ab0" }
+  ],
+  "beard": [
+    { "id": "none", "name": "None" },
+    { "id": "stubble", "name": "Stubble" },
+    { "id": "moustache", "name": "Moustache" },
+    { "id": "goatee", "name": "Goatee" },
+    { "id": "short", "name": "Short beard" },
+    { "id": "full", "name": "Full beard" },
+    { "id": "braided", "name": "Braided beard" },
+    { "id": "mutton", "name": "Mutton chops" }
+  ],
+  "marks": [
+    { "id": "scar-eye", "name": "Scar over eye", "kind": "scar" },
+    { "id": "scar-cheek", "name": "Cheek scar", "kind": "scar" },
+    { "id": "scar-lip", "name": "Split lip", "kind": "scar" },
+    { "id": "burn", "name": "Burn mark", "kind": "scar" },
+    { "id": "freckles", "name": "Freckles", "kind": "mark" },
+    { "id": "warpaint", "name": "Warpaint stripes", "kind": "paint" },
+    { "id": "rune-brow", "name": "Brow rune", "kind": "tattoo" },
+    { "id": "tribal-cheek", "name": "Cheek tattoo", "kind": "tattoo" },
+    { "id": "chin-lines", "name": "Chin lines", "kind": "tattoo" },
+    { "id": "rift-veins", "name": "Rift veins", "kind": "glow" }
+  ],
+  "markColor": [
+    { "id": "ink", "name": "Ink", "c": "#2a2a44" },
+    { "id": "woad", "name": "Woad", "c": "#2f5fa8" },
+    { "id": "ochre", "name": "Ochre", "c": "#c08a2a" },
+    { "id": "blood", "name": "Blood", "c": "#8c2a35" },
+    { "id": "ash", "name": "Ash white", "c": "#e6e0d4" },
+    { "id": "rift", "name": "Rift glow", "c": "#8a7aff" }
+  ],
+  "voice": [
+    { "id": "deep", "name": "Deep", "pitch": 0.7, "wave": "sawtooth" },
+    { "id": "gravel", "name": "Gravel", "pitch": 0.8, "wave": "square" },
+    { "id": "steady", "name": "Steady", "pitch": 1.0, "wave": "triangle" },
+    { "id": "bright", "name": "Bright", "pitch": 1.25, "wave": "triangle" },
+    { "id": "light", "name": "Light", "pitch": 1.45, "wave": "sine" },
+    { "id": "eerie", "name": "Eerie", "pitch": 1.1, "wave": "sine", "wobble": true }
+  ],
+  "maxMarks": 3,
+  "nameMax": 16,
+  "defaults": {
+    "ashknight": { "body": "broad", "height": "medium", "head": "square", "face": "stern", "skin": "sand", "eyes": "brown", "brows": "thick", "hair": "cropped", "hairColor": "dark-brown", "beard": "short", "voice": "gravel" },
+    "gloomstalker": { "body": "slim", "height": "tall", "head": "oval", "face": "sharp", "skin": "fair", "eyes": "green", "brows": "arched", "hair": "ponytail", "hairColor": "auburn", "beard": "none", "voice": "steady" },
+    "stormcaller": { "body": "average", "height": "medium", "head": "long", "face": "proud", "skin": "olive", "eyes": "blue", "brows": "angled", "hair": "long", "hairColor": "white", "beard": "full", "voice": "deep" },
+    "bonewright": { "body": "stout", "height": "short", "head": "round", "face": "weathered", "skin": "umber", "eyes": "amber", "brows": "straight", "hair": "topknot", "hairColor": "black", "beard": "braided", "voice": "gravel" }
+  }
+}

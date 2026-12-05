@@ -337,3 +337,10 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 ## 2026-11-25: Redeem codes (Samuel)
 - Shop → Redeem code adds Aether once per account. Codes live in data/shop.json as hashes only. First code: 100,000 Aether for Samuel (given to him in chat, not stored in the repo).
 - Theme visits were refused on hosted builds even when alone (co-op being available counted as being in a room). Fixed.
+
+## 2026-12-05: Character builder, slice 1: appearance data and save (Samuel: "full character builder like Baldur's Gate 3")
+- Each character has its own `look` (CharSave.look): name, body type, height, head shape, face, skin tone, eye colour (second eye for heterochromia), brows, hair style and colour, facial hair, up to 3 scars/tattoos/markings with an ink colour, and voice. Options live in `data/appearance.json`; logic in `src/sim/look.ts`.
+- Saved by the `look` hub op, so the offline file and the live backend store it the same way. Bad or unknown values are cleaned to the class default, never refused with an error; names keep letters, digits, spaces, ' and -, up to 16.
+- Co-op: the look rides in PlayerSetup like cosmetics, so guests see it. The sim copies it but never reads it (a test plays two different looks and checks the game is identical).
+- Until the builder is opened, every class has its own default hero (data/appearance.json `defaults`).
+- Drawing: the builder will draw against the layered hero-part API the painted-art work documents here. Needed from it: body (by body/height), head (shape + skin), face details (eyes, brows, marks), hair back and front layers, facial hair, so armour, wings, capes, weapons and dyes still layer on top. Until it exists, slice 2 stubs the preview with the current pixel hero.
