@@ -18,7 +18,11 @@ export interface Look {
   /** scars, tattoos and markings (up to maxMarks), and the ink colour for tattoos and paint */
   marks: string[]; markColor: string;
   voice: string;
+  /** fine-tune sliders (id -> -100..100, 0 = the preset's own shape; missing = 0). Body and face proportions,
+   *  renderer-agnostic so a 2D or 3D hero can map them (see data/appearance.json "sliders"). */
+  sliders: Record<string, number>;
 }
+export interface LookSlider { id: string; name: string; group: "body" | "head" | "eyes" | "face"; lo: string; hi: string }
 
 const A = appearanceJson as unknown as Record<string, any>;
 /** option lists per field (eyes2 shares the eye list) */
@@ -28,6 +32,10 @@ export const LOOK_OPTS: Record<LookField | "marks", LookOpt[]> = {
 };
 export const LOOK_MAX_MARKS: number = A.maxMarks;
 export const LOOK_NAME_MAX: number = A.nameMax;
+export const LOOK_SLIDERS: LookSlider[] = A.sliders;
+export const LOOK_SLIDER_MAX: number = A.sliderMax;
+/** a slider as -1..1 (0 when unset) */
+export const slider = (l: Look, id: string) => (l.sliders?.[id] ?? 0) / LOOK_SLIDER_MAX;
 
 export const lookOpt = (f: LookField | "marks", id: string | undefined) => LOOK_OPTS[f].find((o) => o.id === id);
 /** colour for a colour field (skin, eyes, eyes2, hairColor, markColor) */
@@ -42,7 +50,7 @@ export function cleanName(s: unknown): string {
 /** The starting look for a class (each class has its own default hero). */
 export function defaultLook(cls: string): Look {
   const d = A.defaults[cls] ?? A.defaults.ashknight;
-  return { v: 1, name: "", ...d, eyes2: d.eyes, marks: [], markColor: "ink" };
+  return { v: 1, name: "", ...d, eyes2: d.eyes, marks: [], markColor: "ink", sliders: {} };
 }
 
 /** Returns a valid look: unknown or missing fields fall back to the class default. Never throws. */
@@ -54,16 +62,23 @@ export function cleanLook(raw: unknown, cls: string): Look {
   if (!(typeof r.eyes2 === "string" && lookOpt("eyes2", r.eyes2))) out.eyes2 = out.eyes;
   if (Array.isArray(r.marks)) out.marks = [...new Set(r.marks.filter((m): m is string => typeof m === "string" && !!lookOpt("marks", m)))].slice(0, LOOK_MAX_MARKS);
   out.name = cleanName(r.name);
+  // sliders: known ids only, whole numbers clamped to the range, zeros dropped (keeps saves small)
+  if (r.sliders && typeof r.sliders === "object") for (const sd of LOOK_SLIDERS) {
+    const v = (r.sliders as Record<string, unknown>)[sd.id];
+    if (typeof v === "number" && Number.isFinite(v)) { const n = Math.max(-LOOK_SLIDER_MAX, Math.min(LOOK_SLIDER_MAX, Math.round(v))); if (n) out.sliders[sd.id] = n; }
+  }
   return out;
 }
 
 /** A random look (the builder's dice). rnd returns [0, 1). Keeps the name. */
 export function randomLook(rnd: () => number, name = ""): Look {
   const any = (f: LookField | "marks") => { const o = LOOK_OPTS[f]; return o[Math.floor(rnd() * o.length)].id; };
-  const l: Look = { v: 1, name, body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice") };
+  const l: Look = { v: 1, name, body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice"), sliders: {} };
   l.eyes2 = rnd() < 0.08 ? any("eyes2") : l.eyes;
   const n = rnd() < 0.4 ? 0 : 1 + Math.floor(rnd() * LOOK_MAX_MARKS);
   const pool = LOOK_OPTS.marks.map((m) => m.id);
   while (l.marks.length < n) l.marks.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  // a gentle random spread on the sliders (most heroes stay near their presets)
+  for (const sd of LOOK_SLIDERS) l.sliders[sd.id] = Math.round(((rnd() + rnd() + rnd()) / 3 - 0.5) * 2 * LOOK_SLIDER_MAX * 0.6);
   return cleanLook(l, "ashknight");
 }

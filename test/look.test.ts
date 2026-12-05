@@ -18,6 +18,8 @@ const check = (name: string, cond: boolean) => { console.log(`${cond ? "ok  " : 
   const n = cleanLook({ name: "  Ser <b>Ash</b>\n\twin  " + "x".repeat(40) }, "ashknight").name;
   check("name stripped and capped", n.length <= LOOK_NAME_MAX && !/[<>\n\t]/.test(n) && n.startsWith("Ser bAshb"));
   check("unicode names kept", cleanLook({ name: "Zoë O'Brien-Ļ" }, "ashknight").name === "Zoë O'Brien-Ļ");
+  const sl = cleanLook({ sliders: { height: 250, jawWidth: -40.6, nope: 5, chin: "x", lips: 0, age: NaN } }, "ashknight").sliders;
+  check("sliders clamped, rounded, unknown and zero dropped", JSON.stringify(sl) === JSON.stringify({ height: 100, jawWidth: -41 }));
   check("eyes2 follows eyes when missing", cleanLook({ eyes: "violet" }, "ashknight").eyes2 === "violet");
   const rng = makeRng(5);
   let ok = true;
