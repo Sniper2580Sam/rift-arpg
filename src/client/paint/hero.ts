@@ -210,13 +210,11 @@ registerHeroPart("headgear", "greathelm", (g, r, L) => {
     g.lineTo(hx + R, hy + R * 0.9);
     // face opening (towards the facing side)
     const fx = hx + d * 1.4;
-    g.lineTo(fx + 2.3, hy + R * 0.9); g.lineTo(fx + 2.3, hy - 0.9); g.quadraticCurveTo(fx, hy - 1.7, fx - 2.3, hy - 0.9); g.lineTo(fx - 2.3, hy + R * 0.9);
+    g.lineTo(fx + 2.9, hy + R * 0.9); g.lineTo(fx + 2.9, hy - 1.3); g.quadraticCurveTo(fx, hy - 2.4, fx - 2.9, hy - 1.3); g.lineTo(fx - 2.9, hy + R * 0.9);
     g.closePath();
   }
   litRound(g, p.main, hx, hy - 0.6, R);
   if (!r.back) {
-    stroke(g, [hx - R * 0.98, hy - 0.5, hx + d * 1.4 - 2.3 * d, hy - 0.9], dark(p.main, 0.25), 0.6, false);
-    g.beginPath(); g.rect(hx + d * 1.4 - 0.35, hy - 1.4, 0.7, 2.6); litRound(g, p.metal, hx + d * 1.4, hy - 0.4, 1); // nose guard
     glint(g, hx - R * 0.55, hy - R * 0.55, hx - R * 0.1, hy - R * 0.85);
     g.beginPath(); g.arc(hx - d * 1.4, hy - R * 0.35, 0.5, 0, Math.PI * 2); solid(g, p.trim); // rivet
   }
