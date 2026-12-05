@@ -337,3 +337,20 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 ## 2026-11-25: Redeem codes (Samuel)
 - Shop → Redeem code adds Aether once per account. Codes live in data/shop.json as hashes only. First code: 100,000 Aether for Samuel (given to him in chat, not stored in the repo).
 - Theme visits were refused on hosted builds even when alone (co-op being available counted as being in a room). Fixed.
+
+## 2026-12-05: Painted graphics, slice 1 (Samuel: "proper graphics", all still drawn in code)
+- **Renderer:** the world is now drawn straight onto the screen canvas at full device resolution (scaled by `pix`), not into a low-res buffer that gets upscaled. The camera snaps to device pixels, so painted art scrolls smoothly. Enemies and maps are still pixel art until their slices land.
+- **Paint helpers** (`src/client/paint/paint.ts`): lit gradient fills with soft coloured outlines (`poly`, `blob`, `capsule`, `ellipse`, `stroke`), cached soft shadows and additive glows, and `flat(color, f)` for hit flashes and silhouettes. Light comes from the top left.
+- **Lighting** (`paint/light.ts`): a low-res darkness layer (1 px per 3 world units) with soft holes for heroes, fire, projectiles and loot beams, plus coloured glows. Rifts are darker than the hideout; the Gloom modifier darkens more.
+- **Particles** are soft glowing motes (bright colours) or soft discs (smoke), glow capped at 260 per frame for phones.
+- **Painted heroes** replace the pixel heroes in the rift, hideout showcase and Looks preview. All armour, dye, set-colour, cape, wing, weapon and adornment cosmetics map onto them.
+- **Hero part API** (`paint/hero.ts`, for the character builder and later gear art):
+  - `HeroLook` = class + palette + one part id per slot + cosmetic extras + optional `body: HeroBody`.
+  - Slots: wings, cape, back, hairBack, legs, torso, arms, head, face, beard, hair, headgear, adorn, weapon. `registerHeroPart(slot, id, draw)` adds or replaces a part; `heroParts(slot)` lists ids.
+  - Layer order facing the camera: wings, cape, back, **hair back, arm (far), legs + torso, head, face, beard, hair front**, headgear, adornment, arm (near), weapon. Facing away it reverses so the back, cape and wings are on top.
+  - Parts read joints from the `Rig` (hip, chest, head, shoulders, hands, feet, facing, walk phase); build widens the legs and torso and shoulders, height scales the whole hero (`BUILD`, `HEIGHT`).
+  - `paint/body.ts` draws every option in `data/appearance.json` (6 head shapes, 8 face presets, two eye colours with glow, 6 brows, 12 hair styles with back and front layers, 8 beards, 10 marks). The builder maps its `Look` to a `HeroBody` (ids plus resolved colours) and sets `look.body`; with no body, each class uses its own default (same as the builder's class defaults).
+  - `heroLook(cls, cos)` in `cosdraw.ts` builds a HeroLook from cosmetics; `drawHeroCos` draws it and returns `{ h }`.
+- Helmets are open-faced and hoods show the face, so the builder's faces stay visible.
+- Size: +30 KB for the offline file.
+- **Next slices:** maps and walls, enemies and bosses, skill VFX, UI chrome and item icons, hideout, pets and the Colossus.

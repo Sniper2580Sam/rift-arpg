@@ -733,7 +733,7 @@ export class UI {
       }).join("")}</div>
       <div class="dim small">${esc(String((COSMETICS[kind].find((c) => c.id === worn) as any)?.desc ?? ""))}</div></div>`;
     };
-    return `<div class="look-prev"><canvas id="lookPrev" width="64" height="40"></canvas><div class="dim small">Cosmetics only change how you look. Colours are free, ◆ styles are earned by playing, ★ styles come from the Shop (free in this test build).</div></div>
+    return `<div class="look-prev"><canvas id="lookPrev" width="384" height="240"></canvas><div class="dim small">Cosmetics only change how you look. Colours are free, ◆ styles are earned by playing, ★ styles come from the Shop (free in this test build).</div></div>
       ${group("dye", "Colour", (cur.armor && cur.armor !== "default") ? "shows with the base armour" : "")}${this.setLooksHtml(p)}${group("armor", "Armour", "")}${group("wings", "Wings", "")}${group("weapon", "Weapon", "")}${group("petSkin", "Pet skin", p.pet === "none" ? "pick a pet in Settings to see it" : "")}${this.fxGroup(p)}`;
   }
   /** Set looks: wear a set's colours for free once your collection has every piece of it. */
@@ -809,7 +809,7 @@ export class UI {
     };
     const tried = Object.keys(this.tryOn).length + (this.fxTry ? 1 : 0) + (this.decorTry ? 1 : 0);
     const fxName = this.fxTry ? (() => { const [a, b] = this.fxTry.split(":"); return `${VFX.styles[b]?.name ?? b} ${SKILL[a]?.name ?? a}`; })() : "";
-    return `<div class="shop-top"><div class="look-prev"><canvas id="lookPrev" width="64" height="40"></canvas><div><b class="aether">${SHOP.symbol} ${bal.toLocaleString("en-US")} ${SHOP.currency}</b>
+    return `<div class="shop-top"><div class="look-prev"><canvas id="lookPrev" width="384" height="240"></canvas><div><b class="aether">${SHOP.symbol} ${bal.toLocaleString("en-US")} ${SHOP.currency}</b>
         <div class="dim small">${fxName ? `Playing ${esc(fxName)}.` : tried ? "Previewing on your hero." : "Tap Preview to try a look, effect or decoration, or Visit to walk around a theme."}</div>${tried ? `<button data-try-clear>Stop preview</button>` : ""}</div></div></div>
       <div class="dim small">${SHOP.currency} buys looks only, never power. Earn it from feats, the season journey, timed tier ${SHOP.earn.riftFromTier}+ rifts, the Seraph and Endless wave ${SHOP.earn.endlessFromWave}+.</div>
       <div class="opts redeem"><input id="redeem-code" placeholder="Redeem code" maxlength="30" autocapitalize="characters" autocomplete="off"><button id="redeem">Redeem</button></div>
@@ -878,7 +878,8 @@ export class UI {
     const frame = () => {
       if (!cv.isConnected) return;
       const now = performance.now(), t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
-      g.clearRect(0, 0, cv.width, cv.height);
+      // drawn in 64x40 preview units at 6x, so painted heroes stay sharp
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / 64, 0, 0, cv.width / 64, 0, 0); g.imageSmoothingEnabled = false;
       if (fxSt) { // skill effect preview: the hero faces a dummy and casts on a loop
         const sk = (t % 1.4) < 0.3 ? 1 - (t % 1.4) / 0.3 : 0;
         drawHeroCos(g, this.bank, { pid: 0, cls, cos, fx: 1, fy: 0.2, moving: false, walk: 0, swingK: sk }, 14, 36, t, emit);
