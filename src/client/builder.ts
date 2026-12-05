@@ -13,7 +13,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 type Cat = "body" | "head" | "face" | "eyes" | "hair" | "beard" | "marks" | "voice";
 const CATS: [Cat, string][] = [["body", "Body"], ["head", "Head"], ["face", "Face"], ["eyes", "Eyes"], ["hair", "Hair"], ["beard", "Beard"], ["marks", "Marks"], ["voice", "Voice"]];
 const GROUPS: Record<Cat, [LookField | "marks", string][]> = {
-  body: [["body", "Body type"], ["height", "Height"]],
+  body: [["sex", "Body"], ["body", "Build"], ["height", "Height"]],
   head: [["head", "Head shape"], ["skin", "Skin tone"]],
   face: [["face", "Face"]],
   eyes: [["eyes", "Eye colour"], ["eyes2", "Other eye"], ["brows", "Brows"]],
@@ -84,6 +84,8 @@ export class Builder {
       } else {
         // picking an eye colour sets both eyes unless they were already different
         if (f === "eyes" && l.eyes2 === l.eyes) next.eyes2 = id;
+        // switching to a female body clears the beard (you can add one back)
+        if (f === "sex" && id === "female" && l.sex !== "female") next.beard = "none";
         (next as any)[f] = id;
       }
       save(next);

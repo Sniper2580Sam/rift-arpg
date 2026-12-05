@@ -36,10 +36,12 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   const S = (id: string) => slider(l, id);
   // presets, then the fine-tune sliders on top
   const H0 = HEAD[l.head] ?? HEAD.oval, F0 = FACE[l.face] ?? FACE.stern;
-  const H = { brow: H0.brow * (1 + S("forehead") * 0.06), cheek: H0.cheek * (1 + S("cheekbones") * 0.1), jaw: H0.jaw * (1 + S("jawWidth") * 0.22), chin: Math.max(2, H0.chin * (1 + S("jawWidth") * 0.4)), hh: H0.hh * (1 + S("chin") * 0.08) };
+  const fem = l.sex === "female";
+  // a female base: softer, narrower jaw and chin, slightly fuller lips and larger eyes, narrower shoulders
+  const H = { brow: H0.brow * (1 + S("forehead") * 0.06), cheek: H0.cheek * (1 + S("cheekbones") * 0.1) * (fem ? 0.96 : 1), jaw: H0.jaw * (1 + S("jawWidth") * 0.22) * (fem ? 0.84 : 1), chin: Math.max(2, H0.chin * (1 + S("jawWidth") * 0.4) * (fem ? 0.75 : 1)), hh: H0.hh * (1 + S("chin") * 0.08) * (fem ? 0.96 : 1) };
   const age = S("age");
-  const F = { ...F0, eye: F0.eye * (1 + S("eyeSize") * 0.25), tilt: F0.tilt + S("eyeTilt") * 0.25, brow: F0.brow + S("browHeight") * 2, lines: Math.max(0, Math.round(F0.lines + age * 2.5)) };
-  const bw = (BODY_W[l.body] ?? 1) * (1 + S("shoulders") * 0.15 + S("weight") * 0.1 + S("muscle") * 0.06);
+  const F = { ...F0, eye: F0.eye * (1 + S("eyeSize") * 0.25) * (fem ? 1.1 : 1), tilt: F0.tilt + S("eyeTilt") * 0.25, brow: F0.brow + S("browHeight") * 2, lines: Math.max(0, Math.round(F0.lines + age * 2.5)) };
+  const bw = (BODY_W[l.body] ?? 1) * (1 + S("shoulders") * 0.15 + S("weight") * 0.1 + S("muscle") * 0.06) * (fem ? 0.86 : 1);
   const neck = (HEIGHT_NECK[l.height] ?? 0) + S("height") * 3;
   const breathe = Math.sin(t * 1.6) * 0.6;
   const fx = turn * 7; // features slide toward the side the hero faces
@@ -67,6 +69,14 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   g.quadraticCurveTo(-sw, bodyTop, -sw - (l.body === "stout" ? 6 : 0), bodyTop + 42); g.lineTo(sw + (l.body === "stout" ? 6 : 0), bodyTop + 42);
   g.quadraticCurveTo(sw, bodyTop, 10, bodyTop - 2); g.closePath(); g.fill();
   g.strokeStyle = shade(outfit, -0.5); g.lineWidth = 1.5; g.beginPath(); g.moveTo(-8, bodyTop); g.lineTo(0, bodyTop + 10); g.lineTo(8, bodyTop); g.stroke();
+  // bust: soft rounded shading under the cloth (kept within a natural range)
+  const bust = Math.max(0, Math.min(1, (fem ? 0.55 : 0) + S("bust") * 0.45));
+  if (bust > 0.05) for (const side of [-1, 1]) {
+    const bx = side * 11 * bw, by = bodyTop + 20, rr = 7 + bust * 4;
+    const bg = g.createRadialGradient(bx - side * 2, by - 3, 1, bx, by, rr);
+    bg.addColorStop(0, `rgba(255,255,255,${0.1 * bust})`); bg.addColorStop(0.7, "rgba(255,255,255,0)"); bg.addColorStop(1, `rgba(0,0,0,${0.22 * bust})`);
+    g.fillStyle = bg; g.beginPath(); g.ellipse(bx, by, rr, rr * 0.85, 0, 0, Math.PI * 2); g.fill();
+  }
 
   // 3. head (head size scales everything above the neck)
   g.save(); g.scale(hs, hs);
@@ -110,7 +120,7 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
     g.restore();
     // brows
     if (l.brows !== "none") {
-      const by = eyeY - 6 - F.brow, bw2 = 6 * k, th = l.brows === "thick" ? 2.6 : l.brows === "straight" ? 1.6 : 1.9;
+      const by = eyeY - 6 - F.brow, bw2 = 6 * k, th = (l.brows === "thick" ? 2.6 : l.brows === "straight" ? 1.6 : 1.9) * (fem ? 0.8 : 1);
       g.strokeStyle = shade(hair, -0.1); g.lineWidth = th;
       g.beginPath();
       const inner = ex - side * bw2, outer = ex + side * bw2, tilt = F.btilt * 6 + (l.brows === "angled" ? 2 : 0);
@@ -126,7 +136,7 @@ export function drawPortrait(g: CanvasRenderingContext2D, l: Look, cx: number, c
   g.beginPath(); g.moveTo(fx * 1.1 + turn * 2, eyeY + 2); g.quadraticCurveTo(fx * 1.3 + turn * 4 + nb, nl * 0.8, fx * 1.1 + turn * 1.5, nl); g.lineTo(fx * 1.1 - nw + turn * 2, nl + 0.5); g.stroke();
   // mouth
   const my = 16 + (H.hh - 25) * 0.4 + S("noseLength") * 1.5, mw = 6.5 * (1 + S("mouthWidth") * 0.3) * (1 - Math.abs(turn) * 0.25);
-  g.strokeStyle = shade(skin, -0.45); g.lineWidth = 1.6 * (1 + S("lips") * 0.6);
+  g.strokeStyle = shade(skin, -0.45); g.lineWidth = 1.6 * (1 + S("lips") * 0.6) * (fem ? 1.25 : 1);
   g.beginPath(); g.moveTo(fx - mw, my - F.mouth); g.quadraticCurveTo(fx, my + F.mouth * 1.5, fx + mw, my - F.mouth); g.stroke();
   // age lines
   g.strokeStyle = shade(skin, -0.22); g.lineWidth = 0.9;
