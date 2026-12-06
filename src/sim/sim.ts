@@ -1,6 +1,7 @@
 // Pure deterministic simulation for 1–6 players. No DOM, no Math.random, no wall-clock time.
 // The host runs it authoritatively; clients run it for prediction; the backend can replay it to validate.
 import { SET, AFFIX, SlotType, isAbyssal, lootChances, tierDmgMult, tierHpMult, GEM, GEMS, gemCap, BOONS, CosChoice, BOON, CLASSES, validLoadout, ELITES, ENEMIES, EnemyDef, MODIFIER, MODIFIERS, Num, RARITY_ORDER, RIFT, Rarity, SKILL, levelPower, xpForLevel , GUARDIANS, ParagonStat, paragonXp, GuardianDef, guardianDef, MAP, MAPS, MapDef, ITEMS, HideoutLayout, hideoutTheme, hideoutStart, hideoutPads } from "./data";
+import { Look, cleanLook } from "./look";
 import { Holder, InvCmd, Item, MintOpts, ResolvedSkill, Stats, applyInvCmd, equipTarget, computeStats, mintItem, resolveSkill, BAG_SIZE, scrapValue, shardValue } from "./items";
 import { TileMap, flowField, flowFieldWide, genArena, genCave, genHideout, genLinear, nearestOpen, genOpen, genRing, genRooms, moveWithWalls, unstick } from "./map";
 import { Rng, chance, int, makeRng, next, range, weighted } from "./rng";
@@ -41,12 +42,14 @@ export interface PlayerSetup {
   passives?: string[];
   /** cosmetics: visual only, never read by the sim */
   cos?: CosChoice;
+  /** hero appearance (character builder): visual only, never read by the sim */
+  look?: Look;
 }
 
 export interface Buff { armorPct: number; dmgPct: number; cdrPct: number; t: number }
 export interface Player extends Holder {
   pid: number; name: string; cls: string; level: number; xp: number; sigils: number; feathers: number; vaultKeys: number;
-  runes: Record<string, string>; pet: string; filter: LootFilter; rules?: LootRules; cos: CosChoice;
+  runes: Record<string, string>; pet: string; filter: LootFilter; rules?: LootRules; cos: CosChoice; look?: Look;
   x: number; y: number; px: number; py: number; r: number; hp: number; fx: number; fy: number; moving: boolean; walk: number;
   skills: string[]; cds: Num; charges: Num; chargeT: Num; swingT: number; swingCount: number;
   dashT: number; dashDx: number; dashDy: number; dashHit: number[]; dashSkill: string; trailT: number;
@@ -297,7 +300,7 @@ export function addPlayer(s: SimState, ps: PlayerSetup): Player {
   const p: Player = {
     paragon: ps.paragon ?? 0, pxp: ps.pxp ?? 0, pAlloc: { ...(ps.pAlloc ?? {}) },
     relics: (ps.relics ?? []).slice(0, 3), talents: { ...(ps.talents ?? {}) }, subclass: ps.subclass, passives: [...(ps.passives ?? [])], gems: { ...(ps.gems ?? {}) }, gemSlots: (ps.gemSlots ?? []).filter((g) => ps.gems?.[g] && GEM[g]).slice(0, GEMS.slots),
-    pid: ps.pid, name: ps.name, cls, level: ps.level, xp: ps.xp, sigils: ps.sigils, feathers: ps.feathers ?? 0, vaultKeys: ps.vaultKeys ?? 0, runes: { ...ps.runes }, pet: ps.pet, filter: ps.filter, rules: ps.rules && cleanRules(ps.rules), cos: { ...ps.cos },
+    pid: ps.pid, name: ps.name, cls, level: ps.level, xp: ps.xp, sigils: ps.sigils, feathers: ps.feathers ?? 0, vaultKeys: ps.vaultKeys ?? 0, runes: { ...ps.runes }, pet: ps.pet, filter: ps.filter, rules: ps.rules && cleanRules(ps.rules), cos: { ...ps.cos }, look: ps.look && cleanLook(ps.look, cls),
     equipment: clone(ps.equipment), bag: clone(ps.bag), materials: ps.materials, shards: ps.shards ?? 0, slotPlus: { ...(ps.slotPlus ?? {}) }, slotCrit: { ...(ps.slotCrit ?? {}) },
     x: s.startX + (s.players.length % 2) * 12 - 6, y: s.startY + Math.floor(s.players.length / 2) * 12, px: 0, py: 0, r: 5, hp: 1, fx: 1, fy: 0, moving: false, walk: 0,
     skills: [], cds: {}, charges: {}, chargeT: {}, swingT: 0, swingCount: 0,
@@ -430,7 +433,7 @@ export function applyPlayerCmd(s: SimState, p: Player, c: PlayerCmd): boolean {
     return true;
   }
   if (c.type === "setLoadout") {
-    p.equipment = clone(c.setup.equipment); p.runes = { ...c.setup.runes }; p.filter = c.setup.filter; p.rules = c.setup.rules && cleanRules(c.setup.rules); p.pet = c.setup.pet; p.cos = { ...c.setup.cos };
+    p.equipment = clone(c.setup.equipment); p.runes = { ...c.setup.runes }; p.filter = c.setup.filter; p.rules = c.setup.rules && cleanRules(c.setup.rules); p.pet = c.setup.pet; p.cos = { ...c.setup.cos }; p.look = c.setup.look && cleanLook(c.setup.look, p.cls);
     p.skills = validLoadout(p.cls, c.setup.loadout); for (const id of p.skills) if (p.charges[id] === undefined) p.charges[id] = 1;
     refreshAll(s); s.events.push({ type: "equipChanged", pid: p.pid });
     return true;

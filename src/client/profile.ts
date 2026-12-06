@@ -2,6 +2,7 @@
 import { AFFIX, CLASSES, TALENTS, CosChoice, EquipSlot, HideoutLayout, Life, RIFT, Rarity, lifeStats, paragonXp, xpForLevel } from "../sim/data";
 import { Holder, Item, mintItem, noteFinds } from "../sim/items";
 import { makeRng } from "../sim/rng";
+import { Look, cleanLook } from "../sim/look";
 import type { LootFilter, LootRules, PlayerSetup, SimState } from "../sim/sim";
 
 export const SAVE_KEY = "rift-arpg-save";
@@ -32,6 +33,8 @@ export interface CharSave {
   riftsCleared: number; bestTimes: Record<string, number>;
   /** arsenal: saved builds (equipped item ids, skill bar, runes) */
   builds?: (Build | null)[];
+  /** appearance from the character builder (missing: the class default look) */
+  look?: Look;
 }
 export interface Build { name: string; equipment: Partial<Record<EquipSlot, string>>; loadout: string[]; runes: Record<string, string> }
 export const STASH_SIZE = 60;
@@ -70,7 +73,7 @@ export interface Profile {
   journey?: { season: number; stats: Partial<Life> };
   /** weekly rift: best clear this week, and the class that set it (shown on the live leaderboard) */
   weekly: { week: string; best: number; cls?: string };
-  settings: { mute: boolean; shake: boolean; autoTier: boolean; hpbar?: boolean; /** show the set you wear 4+ pieces of on your hero (default on) */ setLooks?: boolean };
+  settings: { mute: boolean; shake: boolean; autoTier: boolean; hpbar?: boolean; /** show the set you wear 4+ pieces of on your hero (default on) */ setLooks?: boolean; /** test build: 3D heroes and floor (default on) */ view3d?: boolean };
   /** ms timestamp of the last real change (used to pick the newer of the device and cloud copies) */
   savedAt?: number;
 }
@@ -114,6 +117,7 @@ export function migrate(raw: any): Profile | null {
     // the old per-item + (merging) moves onto the slot the item is worn in
     for (const c of Object.values(p.chars)) {
       c.slotPlus ??= {};
+      if (c.look) c.look = cleanLook(c.look, c.cls);
       // talents moved to subclasses: ranks in the old class trees are refunded
       if (c.talents && Object.keys(c.talents).some((id) => !(TALENTS.classes[c.cls] ?? []).some((s) => s.nodes.some((n) => n.id === id)))) c.talents = {};
       for (const [sl, it] of Object.entries(c.equipment)) if ((it as any)?.plus) c.slotPlus[sl as EquipSlot] = Math.max(c.slotPlus[sl as EquipSlot] ?? 0, (it as any).plus);
@@ -161,6 +165,8 @@ export function isFresh(p: Profile) {
 }
 
 export const char = (p: Profile) => p.chars[p.active];
+/** a character's appearance, always valid (the class default until they open the builder) */
+export const lookOf = (c: CharSave): Look => cleanLook(c.look, c.cls);
 export function holderOf(p: Profile): Holder {
   const c = char(p);
   c.slotPlus ??= {}; c.slotCrit ??= {};
@@ -169,7 +175,7 @@ export function holderOf(p: Profile): Holder {
 
 export function setupFor(p: Profile, pid = 0, name = "You"): PlayerSetup {
   const c = char(p);
-  return { pid, name, cls: c.cls, level: c.level, xp: c.xp, equipment: c.equipment, bag: c.bag, materials: p.materials, shards: p.shards ?? 0, slotPlus: c.slotPlus ?? {}, slotCrit: c.slotCrit ?? {}, sigils: c.sigils, feathers: c.feathers ?? 0, vaultKeys: c.vaultKeys ?? 0, runes: c.runes, pet: p.pet, filter: p.filter, rules: p.rules, loadout: c.loadout, cos: p.cos, paragon: c.paragon ?? 0, pxp: c.pxp ?? 0, pAlloc: c.pAlloc ?? {}, gems: c.gems ?? {}, gemSlots: c.gemSlots ?? [], talents: c.talents ?? {}, subclass: c.subclass, passives: c.passives ?? [], relics: Object.values(c.relicSlots ?? {}).filter((id): id is string => !!id && (p.relics ?? []).includes(id)) };
+  return { pid, name, cls: c.cls, level: c.level, xp: c.xp, equipment: c.equipment, bag: c.bag, materials: p.materials, shards: p.shards ?? 0, slotPlus: c.slotPlus ?? {}, slotCrit: c.slotCrit ?? {}, sigils: c.sigils, feathers: c.feathers ?? 0, vaultKeys: c.vaultKeys ?? 0, runes: c.runes, pet: p.pet, filter: p.filter, rules: p.rules, loadout: c.loadout, cos: p.cos, look: lookOf(c), paragon: c.paragon ?? 0, pxp: c.pxp ?? 0, pAlloc: c.pAlloc ?? {}, gems: c.gems ?? {}, gemSlots: c.gemSlots ?? [], talents: c.talents ?? {}, subclass: c.subclass, passives: c.passives ?? [], relics: Object.values(c.relicSlots ?? {}).filter((id): id is string => !!id && (p.relics ?? []).includes(id)) };
 }
 
 /** Pull the player's persistent state back out of a running sim (items picked up, XP, levels). Boons are not kept. */
