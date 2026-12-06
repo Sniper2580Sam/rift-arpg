@@ -389,3 +389,17 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 
 ## Creator trimmed (2026-12-07)
 Tabs are now Body (sex, build, height, skin tone, weight, muscle), Head (head shape, eye colour, headgear, hair, hair colour, facial hair), Marks, Voice. Face, Eyes and Beard tabs, the jaw/cheekbone/ear presets, and the Bust and Glutes presets are gone (the data fields stay valid). Bust and glutes are fixed at the average for the body type; old saved values are ignored in the 3D hero. Stormcaller bust fix: the chest height was measured from the belt ring instead of the torso, so the bust sat at belt level.
+## 2026-12-05: Sound engine, slice 1 (engine, mixer, new SFX)
+- Code in src/client/audio/: engine (one AudioContext, master limiter, music/sfx/ui/ambience buses), sounds (the bank), events (sim event → sound, the one hook main.ts calls), mixer (volume sliders), voice (hero barks per voice preset). src/client/audio.ts is the public face.
+- Every sound is synthesized in code and rendered once into a buffer with OfflineAudioContext at 32 kHz, in the background after the first tap. Playing is one buffer source + gain + pan, which keeps iPhone CPU low. A sound asked for before it is rendered is skipped once.
+- Voice limit 18 on iPhone, 32 elsewhere; loot and bosses steal slots from hits and swings. Per-sound cooldowns and copy limits stop hit spam.
+- Positional: pans by x offset from your hero and fades out past ~700 units. Loot pans but never fades.
+- iPhone: unlock on tap, resume after the app is backgrounded or interrupted, audio session "ambient" (silent switch mutes it, your own music keeps playing).
+- Volumes are per device (localStorage rift-arpg.audio.v1); the existing Sound on/off stays in the profile.
+- Audio reads sim events only and never writes to the sim, so lockstep stays deterministic.
+- Next slices: adaptive music (hideout, rifts, guardians, bosses), ambience per map.
+
+## 2026-12-06: Sound engine slice 2: recorded sounds mixed with the synth (Samuel)
+- Samuel chose a mix: free recorded CC0 sounds layered under/over the synth for the core sounds (hits, kills, skills, loot, bosses, UI). Synth keeps element flavour and variety.
+- 28 sound groups (about 260 KB of 48 kbps mono MP3, base64 in src/client/audio/samples.gen.ts so the single-file build still works; build grew about 350 KB). Rebuild with `node tools/pack_sfx.mjs SQ=.. KI=.. KZ=..` from tools/sfx-manifest.json. Credits in tools/SFX_CREDITS.md. All CC0, no credit needed.
+- Engine decodes the takes once at 32 kHz, then bakes layered sounds as before, so playback cost is unchanged. A missing sample is skipped and the synth layers still play.

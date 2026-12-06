@@ -3,7 +3,7 @@ import { isAbyssal, runeLevel, chiselsForRun, nextTrial, talentPoints, talentSpe
 import { drawHeroCos, drawPetCos, Emit } from "./cosdraw";
 import { InvCmd, Item, applyInvCmd, noteFinds, rerollCost } from "../sim/items";
 import { DT, Enemy, Loot, Projectile, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, refreshAll, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
-import { sfx, setMuted, unlockAudio } from "./audio";
+import { sfx, setMuted, unlockAudio, soundForEvent, setListener, AudioView } from "./audio";
 import { Input, KEY_LABELS } from "./input";
 import { Profile, char, isoWeek, seasonStats, loadProfile, saveProfile, setLocalSaves, setOnSaved, setupFor, syncFromSim, weeklySeed } from "./profile";
 import { queue as cloudQueue, startCloud } from "./cloud";
@@ -399,7 +399,7 @@ function riftButtons() {
 function openBoons() {
   if (!sim?.boonOffers[ME]) return riftButtons();
   pause();
-  ui.showBoons(sim.boonOffers[ME], (id) => { playerCmd({ type: "boon", id }); sfx.complete(); resume(); }, () => resume());
+  ui.showBoons(sim.boonOffers[ME], (id) => { playerCmd({ type: "boon", id }); sfx.chime(); resume(); }, () => resume());
 }
 function resume() { paused = false; input.enabled = true; riftButtons(); }
 function pause() { if (canFreeze()) paused = true; input.enabled = false; }
@@ -631,7 +631,9 @@ function fxParticles(st: VfxStyle, x: number, y: number, n: number, speed: numbe
 }
 const SKILL_COLOR = (tags: string[]) => (tags.includes("cold") && !tags.includes("fire") ? "#9be0ff" : tags.includes("fire") ? "#ff8a1f" : "#e8e0ff");
 
+const audioView: AudioView = { get me() { return ME; }, tags: (pid, skill) => (pid === undefined || !skill ? undefined : sim?.players.find((q) => q.pid === pid)?.sk[skill]?.tags) };
 function handleEvent(e: SimEvent) {
+  soundForEvent(e, audioView);
   const mine = (pid: number) => pid === ME;
   if (on3d && v3d) {
     // the 3D layer makes its own effects from the same events
@@ -645,7 +647,6 @@ function handleEvent(e: SimEvent) {
     case "hit": {
       if (nums.length < 70 && (mine(e.pid) || e.crit)) nums.push({ x: e.x + (Math.random() * 6 - 3), y: e.y, text: String(e.amount), color: e.burn ? "#ff9a3c" : e.crit ? "#ffe14a" : "#ffffff", size: e.crit ? 1.5 : e.burn ? 0.8 : 1, t: 0, vx: (Math.random() - 0.5) * 20 });
       burst(e.x, e.y + 4, e.crit ? 5 : 2, BLOOD[e.kind] ?? BLOOD.ghoul, 70, 1, 0.35, 120);
-      if (!e.burn) sfx.hit(e.crit);
       if (e.crit && mine(e.pid)) { hitstop = Math.max(hitstop, 0.025); addShake(1.5); }
       break;
     }
@@ -653,13 +654,11 @@ function handleEvent(e: SimEvent) {
     case "kill":
       if (e.elite) runElites++;
       burst(e.x, e.y, e.kind === "brute" || e.elite ? 26 : e.kind === "guardian" || e.kind === "king" ? 80 : 12, BLOOD[e.kind] ?? BLOOD.ghoul, e.kind === "guardian" || e.kind === "king" ? 160 : 90, e.kind === "ghoul" ? 1 : 2, 0.6, 150);
-      if (e.kind === "guardian" || e.kind === "king") { hitstop = 0.4; addShake(12); flash = 0.5; flashColor = "#fff"; sfx.bigKill(); }
-      else if (e.kind === "brute" || e.elite) { hitstop = Math.max(hitstop, 0.07); addShake(5); sfx.bigKill(); }
-      else sfx.kill();
+      if (e.kind === "guardian" || e.kind === "king") { hitstop = 0.4; addShake(12); flash = 0.5; flashColor = "#fff"; }
+      else if (e.kind === "brute" || e.elite) { hitstop = Math.max(hitstop, 0.07); addShake(5); }
       break;
     case "swing":
       { const v = fxOf(e.pid, e.skill); arcs.push({ x: e.x, y: e.y, fx: e.fx, fy: e.fy, r: e.range, ring: e.ring, t: 0, arcCos: e.arcCos, vfx: v }); if (v) fxParticles(v, e.x + e.fx * e.range * 0.6, e.y + e.fy * e.range * 0.6, 10, 60); }
-      sfx.swing();
       if (e.hits > 0 && mine(e.pid)) { addShake(e.ring ? 3 : 1); hitstop = Math.max(hitstop, e.ring ? 0.05 : 0.018); }
       break;
     case "cast": {
@@ -667,17 +666,15 @@ function handleEvent(e: SimEvent) {
       if (!sk) break;
       const v = fxOf(e.pid, e.skill);
       if (v) { fxParticles(v, e.x, e.y, 18, 90); rings.push({ x: e.x, y: e.y, r: e.r ?? 24, t: 0, max: 0.35, color: v.main, fill: sk.kind === "nova" }); if (sk.kind !== "projectile" && sk.kind !== "melee") break; }
-      if (sk.kind === "projectile") sfx.lance();
-      if (sk.kind === "dash") sfx.dash();
-      if (sk.kind === "summon") { sfx.summon(); burst(e.x, e.y, 20, ["#ff8a1f", "#ffd23f"], 80, 1, 0.5); }
-      if (sk.kind === "shout") { sfx.shout(); rings.push({ x: e.x, y: e.y, r: e.r ?? 100, t: 0, max: 0.5, color: e.skill === "rally_banner" ? "#7dff9a" : "#ffd23f" }); addShake(2); }
-      if (sk.kind === "nova") { sfx.explosion(); const p = sim?.players.find((q) => q.pid === e.pid); const col = p ? SKILL_COLOR(p.sk[e.skill].tags) : "#ff8a1f"; rings.push({ x: e.x, y: e.y, r: e.r ?? 56, t: 0, max: 0.3, color: col, fill: true }); burst(e.x, e.y, 24, [col, "#fff"], 160, 1, 0.4); addShake(2.5); }
-      if (sk.kind === "trap") { sfx.ui(); rings.push({ x: e.x, y: e.y, r: e.r ?? 30, t: 0, max: 0.25, color: sk.tags.includes("construct") ? "#e8dcb0" : "#9be0ff" }); }
-      if (sk.kind === "build") { sfx.summon(); burst(e.x, e.y, 14, ["#e8dcb0", "#c9bf9f", "#ffd23f"], 70, 1, 0.45); }
+      if (sk.kind === "summon") { burst(e.x, e.y, 20, ["#ff8a1f", "#ffd23f"], 80, 1, 0.5); }
+      if (sk.kind === "shout") { rings.push({ x: e.x, y: e.y, r: e.r ?? 100, t: 0, max: 0.5, color: e.skill === "rally_banner" ? "#7dff9a" : "#ffd23f" }); addShake(2); }
+      if (sk.kind === "nova") { const p = sim?.players.find((q) => q.pid === e.pid); const col = p ? SKILL_COLOR(p.sk[e.skill].tags) : "#ff8a1f"; rings.push({ x: e.x, y: e.y, r: e.r ?? 56, t: 0, max: 0.3, color: col, fill: true }); burst(e.x, e.y, 24, [col, "#fff"], 160, 1, 0.4); addShake(2.5); }
+      if (sk.kind === "trap") { rings.push({ x: e.x, y: e.y, r: e.r ?? 30, t: 0, max: 0.25, color: sk.tags.includes("construct") ? "#e8dcb0" : "#9be0ff" }); }
+      if (sk.kind === "build") { burst(e.x, e.y, 14, ["#e8dcb0", "#c9bf9f", "#ffd23f"], 70, 1, 0.45); }
       if (e.skill === "ossuary_colossus") { burst(e.x, e.y, 40, ["#e8dcb0", "#ffd23f", "#fff"], 140, 1, 0.7); addShake(7); if (mine(e.pid)) showBanner("COLOSSUS", "Smash everything", "#ffd23f", 1.8); }
       break;
     }
-    case "waveStart": showBanner(`WAVE ${e.wave}`, e.boss ? "An elite brute leads this one" : `${e.count} enemies`, e.boss ? "#ffd23f" : "#ff8a5a", 1.6); sfx.shout(); break;
+    case "waveStart": showBanner(`WAVE ${e.wave}`, e.boss ? "An elite brute leads this one" : `${e.count} enemies`, e.boss ? "#ffd23f" : "#ff8a5a", 1.6); break;
     case "waveClear": if (e.cleared && nums.length < 70) { const p = me(); nums.push({ x: p.x, y: p.y - 24, text: e.jump > 1 ? `FAST +${e.jump}` : "cleared", color: e.jump > 1 ? "#ffd23f" : "#b8a8d0", size: e.jump > 1 ? 1.4 : 0.9, t: 0, vx: 0 }); } break;
     case "endlessOver": break;
     case "block":
@@ -686,21 +683,20 @@ function handleEvent(e: SimEvent) {
     case "playerHurt":
       if (!mine(e.pid)) break;
       if (!e.amount) { if (sim && nums.length < 70) { const p = me(); nums.push({ x: p.x, y: p.y - 14, text: "absorbed", color: "#bfe8ff", size: 1, t: 0, vx: 0 }); } break; }
-      addShake(3); hurtFlash = 0.35; sfx.hurt();
+      addShake(3); hurtFlash = 0.35;
       if (sim && nums.length < 70) { const p = me(); nums.push({ x: p.x, y: p.y - 14, text: "-" + e.amount, color: "#ff4a4a", size: 1, t: 0, vx: 0 }); }
       break;
-    case "playerDeath": if (mine(e.pid)) { sfx.death(); showDeath(e.killer, e.recap, e.penalty); } else if (sim && sim.players.length > 1) showBanner(`${sim.players.find((q) => q.pid === e.pid)?.name ?? "An ally"} fell`, "Stand on their marker to revive them", "#ff8a8a", 2); break;
+    case "playerDeath": if (mine(e.pid)) { showDeath(e.killer, e.recap, e.penalty); } else if (sim && sim.players.length > 1) showBanner(`${sim.players.find((q) => q.pid === e.pid)?.name ?? "An ally"} fell`, "Stand on their marker to revive them", "#ff8a8a", 2); break;
     case "respawn": if (mine(e.pid)) { hideDeath(); if (e.penalty) showBanner("BACK IN", `−${e.penalty} s on the timer`, "#ffb0b0", 1.6); } break;
     case "revived": if (mine(e.pid)) { hideDeath(); showBanner("REVIVED", `${sim?.players.find((q) => q.pid === e.by)?.name ?? "An ally"} picked you up · no penalty`, "#7dff9a", 2); } else if (mine(e.by)) showBanner("REVIVED", "No penalty for them", "#7dff9a", 1.4); break;
     case "cheatDeath": if (mine(e.pid)) { showBanner("THE LAST EMBER", "Death refused", "#ff3b6b", 2); flash = 0.4; flashColor = "#ff3b6b"; } break;
-    case "slam": rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.35, color: e.big ? "#ffd23f" : "#ff6a6a" }); addShake(e.big ? 6 : 3); sfx.slam(); burst(e.x, e.y, 12, ["#5c4a6e", "#8a7f66"], 90, 1, 0.5); break;
-    case "explosion": { const v = fxOf(e.pid, e.skill); if (v) { rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.35, color: v.main, fill: true }); fxParticles(v, e.x, e.y, 20, 120); addShake(2.5); sfx.explosion(); break; } }
-      rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.3, color: e.cold ? "#9be0ff" : "#ff8a1f" }); burst(e.x, e.y, 16, e.cold ? ["#9be0ff", "#fff"] : ["#ff8a1f", "#ffd23f", "#ff5a1f"], 110, 1, 0.45); addShake(2.5); sfx.explosion(); break;
+    case "slam": rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.35, color: e.big ? "#ffd23f" : "#ff6a6a" }); addShake(e.big ? 6 : 3); burst(e.x, e.y, 12, ["#5c4a6e", "#8a7f66"], 90, 1, 0.5); break;
+    case "explosion": { const v = fxOf(e.pid, e.skill); if (v) { rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.35, color: v.main, fill: true }); fxParticles(v, e.x, e.y, 20, 120); addShake(2.5); break; } }
+      rings.push({ x: e.x, y: e.y, r: e.r, t: 0, max: 0.3, color: e.cold ? "#9be0ff" : "#ff8a1f" }); burst(e.x, e.y, 16, e.cold ? ["#9be0ff", "#fff"] : ["#ff8a1f", "#ffd23f", "#ff5a1f"], 110, 1, 0.45); addShake(2.5); break;
     case "teleport": burst(e.x, e.y, 14, ["#c9a0ff", "#fff"], 70, 1, 0.4); break;
     case "chain": if (bolts.length < 40) bolts.push({ x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, t: 0, fx: fxOf(e.pid, e.skill) }); break;
     case "drop":
       if (!mine(e.owner)) break;
-      sfx.drop(e.rarity);
       if (e.quality) { gotAncestral ||= e.quality === "ancestral" || e.quality === "primal"; gotPrimal ||= e.quality === "primal"; }
       if (e.rarity === "legendary" || e.rarity === "set" || e.rarity === "mythic") {
         addShake(5); flash = 0.35; flashColor = RARITY_COLOR[e.rarity];
@@ -709,8 +705,7 @@ function handleEvent(e: SimEvent) {
       } else if (e.rarity === "rare") burst(e.x, e.y, 14, ["#ffd84a", "#fff"], 80, 1, 0.6);
       break;
     case "pickup":
-      if (!mine(e.pid)) break;
-      sfx.pickup(); found[e.rarity] = (found[e.rarity] ?? 0) + 1; runIds.add(e.item.id);
+      if (!mine(e.pid)) break; found[e.rarity] = (found[e.rarity] ?? 0) + 1; runIds.add(e.item.id);
       if (noteFinds(profile, [e.item]).length) ui.findCard(e.item);
       if (e.rarity === "legendary" || e.rarity === "set" || e.rarity === "mythic") foundLegs.push({ name: e.name, rarity: e.rarity, quality: e.item.quality });
       if (Object.values(me().equipment).some((it) => it?.id === e.item.id)) ui.toast(`Equipped ${e.name} (empty slot)`, RARITY_COLOR[e.rarity]);
@@ -720,20 +715,18 @@ function handleEvent(e: SimEvent) {
     case "scrapped": if (mine(e.pid)) scrappedIds.push(e.id); if (mine(e.pid) && nums.length < 70) { const p = me(); nums.push({ x: p.x, y: p.y - 18, text: `+${e.mats} mat`, color: "#b8a8d0", size: 0.7, t: 0, vx: 0 }); } break;
     case "bagFull": if (mine(e.pid)) ui.toast("Bag full! Open the Bag and scrap something.", "#ff6a6a"); break;
     case "ambush": ui.toast("Ambush! Enemies close in", "#ff8a5a", 1600); addShake(3); break;
-    case "guardianSpawn": showBanner(e.kind === "king" ? "THE OSSUARY KING" : guardianDef(e.variant).name.toUpperCase(), e.kind === "king" ? "rises from the bone pit" : `${guardianDef(e.variant).sub} · ${guardianDef(e.variant).tip}`, "#ffd23f", 3); addShake(8); sfx.guardian(); burst(e.x, e.y, 60, ["#2b1f3a", "#ffd23f", "#f2ead3"], 140, 2, 0.9); break;
-    case "enrage": showBanner("ENRAGED", "Faster and deadlier", "#ff4a4a", 2); sfx.guardian(); break;
+    case "guardianSpawn": showBanner(e.kind === "king" ? "THE OSSUARY KING" : guardianDef(e.variant).name.toUpperCase(), e.kind === "king" ? "rises from the bone pit" : `${guardianDef(e.variant).sub} · ${guardianDef(e.variant).tip}`, "#ffd23f", 3); addShake(8); burst(e.x, e.y, 60, ["#2b1f3a", "#ffd23f", "#f2ead3"], 140, 2, 0.9); break;
+    case "enrage": showBanner("ENRAGED", "Faster and deadlier", "#ff4a4a", 2); break;
     case "guardianStun": showBanner("STUNNED", "", "#9be0ff", 1); break;
-    case "phase": showBanner(`PHASE ${Math.min(3, e.n)}`, e.text, "#ff3b6b", 3); sfx.guardian(); addShake(6); break;
+    case "phase": showBanner(`PHASE ${Math.min(3, e.n)}`, e.text, "#ff3b6b", 3); addShake(6); break;
     case "timeUp": if (run?.kind === "trial" || run?.kind === "vault") break; showBanner("TIME'S UP", "Finish for reduced rewards", "#ff7a3c", 2.5); break;
     case "paragonUp":
-      if (!mine(e.pid)) break;
-      sfx.complete(); burst(me().x, me().y - 8, 40, ["#c9a0ff", "#fff", "#ffd23f"], 120, 1, 0.8);
+      if (!mine(e.pid)) break; burst(me().x, me().y - 8, 40, ["#c9a0ff", "#fff", "#ffd23f"], 120, 1, 0.8);
       showBanner(`PARAGON ${e.level}`, "A point to spend at the Skill Shrine", "#c9a0ff", 2.5);
       syncFromSim(profile, sim!, ME);
       break;
     case "levelUp":
-      if (!mine(e.pid)) break;
-      sfx.complete(); burst(me().x, me().y - 8, 40, ["#ffd23f", "#fff", "#7dff9a"], 120, 1, 0.8);
+      if (!mine(e.pid)) break; burst(me().x, me().y - 8, 40, ["#ffd23f", "#fff", "#7dff9a"], 120, 1, 0.8);
       { const unlocked = CLASSES[me().cls].skills.map((id) => SKILL[id]).filter((d) => d.unlock === e.level); showBanner(`LEVEL ${e.level}`, unlocked.length ? `New skill: ${unlocked.map((d) => d.name).join(", ")}` : "Stronger", "#7dff9a", 2.5); }
       syncFromSim(profile, sim!, ME);
       break;
@@ -744,17 +737,16 @@ function handleEvent(e: SimEvent) {
       if (!ui.invOpen && !paused) riftButtons();
       break;
     case "sigil": if (mine(e.pid)) { gotSigil++; showBanner("BONE SIGIL", "Opens the Throne of the Ossuary King", "#ff3b6b", 2.5); } break;
-    case "bountyTask": showBanner(e.left ? "BOUNTY DONE" : "ALL BOUNTIES DONE", e.left ? `${e.text} · ${e.left} to go` : "Grab your cache, then Finish", "#ffd23f", 2.5); sfx.guardian(); break;
+    case "bountyTask": showBanner(e.left ? "BOUNTY DONE" : "ALL BOUNTIES DONE", e.left ? `${e.text} · ${e.left} to go` : "Grab your cache, then Finish", "#ffd23f", 2.5); break;
     case "gem": if (mine(e.pid)) showBanner("RIFT GEM!", `${GEM[e.id]?.name ?? e.id} · socket it in Gear`, GEM[e.id]?.color ?? "#ffd23f", 3); break;
     case "gemUp": if (mine(e.pid)) gemLines.push(`${GEM[e.id]?.name ?? e.id} → level ${e.level}`); break;
-    case "impAlert": showBanner("GILDED IMP!", `Catch it in ${RIFT.imp.escapeAfter}s before it escapes`, "#ffd23f", 2.2); sfx.shout(); break;
+    case "impAlert": showBanner("GILDED IMP!", `Catch it in ${RIFT.imp.escapeAfter}s before it escapes`, "#ffd23f", 2.2); break;
     case "impEscape": burst(e.x, e.y - 6, 30, ["#ffd23f", "#fff0a0", "#8a6d22"], 90, 1, 0.6); showBanner("IT GOT AWAY", "The imp vanished with its hoard", "#b8a8d0", 2); break;
     case "impKill": burst(e.x, e.y - 6, 50, ["#ffd23f", "#fff0a0", "#c9a23a"], 140, 1, 0.9); break;
     case "vaultKey": if (mine(e.pid)) { gotKey++; showBanner("GILDED KEY", "Opens the Gilded Vault in your hideout", "#ffd23f", 2.5); } break;
     case "feather": if (mine(e.pid)) { gotFeather++; showBanner("PALE FEATHER", "Opens the Sanctum of the Pale Seraph", "#bfe8ff", 2.5); } break;
     case "riftComplete":
       completeInfo = { inTime: e.inTime, time: e.time };
-      sfx.complete();
       if (run?.kind === "vault") showBanner("THE VAULT SEALS", "Grab what you can, then Finish", "#ffd23f", 4);
       else if (run?.kind === "trial") showBanner(e.inTime ? "TRIAL PASSED" : "TRIAL FAILED", e.inTime ? `${fmtTime(e.time)} · tap Finish` : "The timer ran out · tap Finish to try again", e.inTime ? "#7dff9a" : "#ff7a3c", 4);
       else if (run?.kind === "endless") showBanner(`WAVE ${sim?.rift.wave ?? 0}`, "Out of lives · grab your chest, then Finish", "#ff8a5a", 4);
@@ -771,6 +763,7 @@ let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  if (sim) { const p = sim.players.find((q) => q.pid === ME); if (p) setListener(p.x, p.y); }
   if (mode === "rift" && sim && coop && !canFreeze()) {
     coopFrame(dt);
     updateFx(dt);
