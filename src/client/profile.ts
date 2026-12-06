@@ -73,7 +73,7 @@ export interface Profile {
   journey?: { season: number; stats: Partial<Life> };
   /** weekly rift: best clear this week, and the class that set it (shown on the live leaderboard) */
   weekly: { week: string; best: number; cls?: string };
-  settings: { mute: boolean; shake: boolean; autoTier: boolean; hpbar?: boolean; /** show the set you wear 4+ pieces of on your hero (default on) */ setLooks?: boolean };
+  settings: { mute: boolean; shake: boolean; autoTier: boolean; hpbar?: boolean; /** show the set you wear 4+ pieces of on your hero (default on) */ setLooks?: boolean; /** test build: 3D heroes and floor (default on) */ view3d?: boolean };
   /** ms timestamp of the last real change (used to pick the newer of the device and cloud copies) */
   savedAt?: number;
 }

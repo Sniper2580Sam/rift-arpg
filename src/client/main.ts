@@ -2,7 +2,7 @@
 import { isAbyssal, runeLevel, chiselsForRun, nextTrial, talentPoints, talentSpent, paragonSpent, trialPassed, trialTarget, coresForRun, trophiesForRun, dustForRun, SHOP, aetherForFeats, aetherForRun, GEM, RunTally, bumpLife, SEASON_JOURNEY, chapterKey, newChapters, lifeStats, newFeats, rewardName, CLASSES, ENEMIES, HIDEOUT, guardianDef, paragonXp, HideoutSpot, MAP, MODIFIER, RIFT, hideoutTheme, hideoutPreset, encodeHideout, decodeHideout, ownsKey, tierJump, VFX, VfxStyle, Rarity, SET, SKILL, xpForLevel } from "../sim/data";
 import { drawHeroCos, drawPetCos, Emit } from "./cosdraw";
 import { InvCmd, Item, applyInvCmd, noteFinds, rerollCost } from "../sim/items";
-import { DT, Enemy, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
+import { DT, Enemy, Loot, Projectile, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
 import { sfx, setMuted, unlockAudio } from "./audio";
 import { Input, KEY_LABELS } from "./input";
 import { Profile, char, isoWeek, seasonStats, loadProfile, saveProfile, setLocalSaves, setOnSaved, setupFor, syncFromSim, weeklySeed } from "./profile";
@@ -11,10 +11,13 @@ import { disableDrive, driveQueue, driveRecheck, driveStatus, startDrive } from 
 import { cloudSaveQueue, cloudStatus, startCloudSave } from "./cloudsave";
 import { HubOp, applyHubOp } from "../shared/ops";
 import { RARITY_COLOR, Sprite, buildSprites, renderMap } from "./sprites";
+import { Lights } from "./paint/light";
+import { flat, mote, rgb, softShadow } from "./paint/paint";
 import { allSpots, decorIcon, labels as hideLabels, drawDecor, drawPortal, drawShowcase, drawStation, drawThemeAir, drawThemeFloor, drawThemeUnder, spotPos } from "./hideout";
 import { UI, fmtTime, modsLine, GearSub, SkillSub, HubHandlers } from "./ui";
 import { Online, onlineAvailable, signIn, signOut } from "./net";
 import { Direct } from "./direct";
+import { create3D } from "./three/world3d.js";
 
 declare const OFFLINE_TEST: boolean;
 let ME = 0;
@@ -24,10 +27,18 @@ let online: Online | Direct | null = null;
 // ------------------------------------------------------------------ setup
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
-const wb = document.createElement("canvas");
-const wctx = wb.getContext("2d")!;
+/** the view in world units (the world is drawn straight onto the screen canvas, scaled by pix) */
+const wb = { width: 0, height: 0 };
+const wctx = ctx;
+const lights = new Lights();
 const bank = buildSprites();
 const input = new Input(canvas);
+/** Test build: heroes and the floor drawn in 3D under the 2D canvas (settings: "3D heroes"). */
+const v3d = create3D(canvas);
+/** ground squash (1 = plain 2D; the 3D layer draws the whole world itself) */
+const sq = 1;
+/** this frame's world is drawn by the 3D layer (screen <-> world goes through its camera) */
+let on3d = false;
 const ui = new UI(bank);
 let profile: Profile = loadProfile();
 setMuted(profile.settings.mute);
@@ -47,7 +58,7 @@ function resize() {
   canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
   canvas.style.width = cssW + "px"; canvas.style.height = cssH + "px";
   pix = Math.max(2, Math.floor((Math.min(cssW, cssH) * dpr) / (matchMedia("(pointer: coarse)").matches ? 165 : 210)));
-  wb.width = Math.ceil(canvas.width / pix); wb.height = Math.ceil(canvas.height / pix);
+  wb.width = canvas.width / pix; wb.height = canvas.height / pix;
   readInsets();
   input.layout(cssW, cssH);
   vignette = null;
@@ -771,7 +782,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-function toWorld(x: number, y: number): [number, number] { return [camX + (x * dpr) / pix, camY + (y * dpr) / pix]; }
+function toWorld(x: number, y: number): [number, number] { if (on3d && v3d) return v3d.toWorld(x, y); return [camX + (x * dpr) / pix, camY + (y * dpr) / (pix * sq)]; }
 
 function updateFx(dt: number) {
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -801,19 +812,50 @@ function updateFx(dt: number) {
 // ------------------------------------------------------------------ render
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 let vignette: HTMLCanvasElement | null = null, vignetteDark = false;
-const heroFrames = (cls: string) => (cls === "gloomstalker" ? bank.ranger : cls === "stormcaller" ? bank.mage : cls === "bonewright" ? bank.wright : bank.hero);
+/** is a colour bright enough to glow (sparks, embers, magic) rather than a dark puff (smoke)? */
+const brightCache = new Map<string, boolean>();
+function bright(c: string) { let v = brightCache.get(c); if (v === undefined) { const [r, g2, b] = rgb(c); v = r * 0.3 + g2 * 0.55 + b * 0.15 > 120; brightCache.set(c, v); } return v; }
 
 function render(alpha: number, dt: number) {
   const s = sim!;
   const p = me();
   if (!p) return; // joining a room: the host's world arrives before our hero is in it
   const px = lerp(p.px, p.x, alpha), py = lerp(p.py, p.y, alpha);
-  const W = wb.width, H = wb.height;
+  const W = wb.width, H0 = wb.height;
+  const hthNow = s.rift.kind === "hideout";
+  const use3d = !!v3d && profile.settings.view3d !== false && !hthNow && v3d.ready;
+  if (!use3d) v3d?.hide();
+  on3d = use3d;
+  const H = H0 / sq; // world-y the view covers (more when the ground is tilted away)
   const k = Math.min(1, dt * 12);
   camX += (px - W / 2 - camX) * k; camY += (py - H / 2 - camY) * k;
-  const sx = Math.round(camX + (Math.random() - 0.5) * shake * 2), sy = Math.round(camY + (Math.random() - 0.5) * shake * 2);
+  // snap the camera to device pixels (not world pixels) so painted art scrolls smoothly
+  const sx = Math.round((camX + (Math.random() - 0.5) * shake * 2) * pix) / pix, sy = Math.round((camY + (Math.random() - 0.5) * shake * 2) * pix) / pix;
   const g = wctx;
+  g.setTransform(pix, 0, 0, pix * sq, 0, 0);
   g.imageSmoothingEnabled = false;
+  lights.clear();
+  if (use3d) {
+    // the 3D layer draws the whole world; this canvas keeps only the vignette, HUD and text
+    const md3 = s.rift.map ? MAP[s.rift.map] : undefined;
+    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, md3?.theme);
+    v3d!.render({
+      s, alpha, dt, me: ME, tx: camX + W / 2, ty: camY + H / 2, viewH: H0, pxW: canvas.width, pxH: canvas.height, dpr, shake, hurt: hurtFlash,
+      particles, rings, arcs, bolts, shrineR: RIFT.bounty.shrineRadius,
+      show: (l: Loot) => RARITY_ORDER_IDX(l.item.rarity) >= RARITY_ORDER_IDX(profile.filter),
+      lootColor: (l: Loot) => (l.item.quality === "primal" ? "#ff3b3b" : (l.item.set && SET[l.item.set]?.color) || RARITY_COLOR[l.item.rarity]),
+      enemyDef: (k: string) => ENEMIES[k as keyof typeof ENEMIES],
+      interval: (q: Player) => { for (const id of q.skills) { const iv = q.sk[id]?.p.interval; if (iv) return iv; } return 0; },
+      shotFx: (pr: Projectile) => fxOf(pr.pid, pr.skill)?.main,
+      auraColor: (q: Player) => (q.aura ? AURA[q.aura]?.color : undefined),
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(pix, 0, 0, pix, 0, 0);
+    drawVignette(g, W, H0, s);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    drawHud(s, sx, sy, performance.now() / 1000);
+    return;
+  }
   g.fillStyle = (sim?.rift.kind === "hideout" ? hideoutTheme(sim.rift.hideout?.theme).map.void : sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0e0a14"; g.fillRect(0, 0, W, H);
   g.save();
   g.translate(-sx, -sy);
@@ -829,6 +871,7 @@ function render(alpha: number, dt: number) {
     const a = Math.min(1, h.life / 0.6);
     const frost = h.kind === "frost";
     if (h.kind === "bone") { drawSpikes(g, h, a, t); continue; }
+    lights.add(h.x, h.y, h.r + 18, 0.8 * a, frost ? "#9be0ff" : "#ff6a1f");
     g.globalAlpha = (h.max > 3 ? 0.35 : 0.5) * a;
     g.fillStyle = frost ? ((Math.floor(t * 6 + h.id) % 2) ? "#9be0ff" : "#5fb0e0") : ((Math.floor(t * 12 + h.id) % 2) ? "#ff5a1f" : "#ff8a1f");
     g.beginPath(); g.ellipse(h.x, h.y, h.r, h.r * 0.6, 0, 0, Math.PI * 2); g.fill();
@@ -855,7 +898,7 @@ function render(alpha: number, dt: number) {
       g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r * 0.6, 0, 0, Math.PI * 2); g.fill();
       g.globalAlpha = landing ? 0.9 : 0.4; g.strokeStyle = "#7dd6c8"; g.stroke(); g.globalAlpha = 1;
       if (Math.random() < 0.05) particles.push({ x: z.x + (Math.random() - 0.5) * z.r, y: z.y, vx: 0, vy: -12, life: 0.5, max: 0.5, color: "#c6ff6a", size: 1, grav: 0 });
-    } else if (z.kind === "pool") { g.globalAlpha = 0.55; g.fillStyle = (Math.floor(t * 10 + z.id) % 2) ? "#c2361f" : "#e0521f"; g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r * 0.6, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    } else if (z.kind === "pool") { lights.add(z.x, z.y, z.r + 14, 0.7, "#ff5a1f"); g.globalAlpha = 0.55; g.fillStyle = (Math.floor(t * 10 + z.id) % 2) ? "#c2361f" : "#e0521f"; g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r * 0.6, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
     else telegraphCircle(g, z.x, z.y, z.r, 1 - z.delay / 1.4, z.kind === "frost");
   }
   for (const e of s.enemies) {
@@ -889,6 +932,7 @@ function render(alpha: number, dt: number) {
     const bob = Math.sin(t * 4 + l.id) * 1.5;
     const big = r === "legendary" || r === "set" || r === "mythic";
     const hgt = hidden ? 0 : big ? (q ? 130 : 100) : r === "rare" ? 40 : r === "magic" ? 22 : 0;
+    if (big && !hidden) lights.add(l.x, l.y, 34, 0.85, col);
     if (hgt) {
       const wdt = big ? 6 + Math.sin(t * 8) : 3;
       const gr = g.createLinearGradient(0, l.y - hgt, 0, l.y);
@@ -919,20 +963,22 @@ function render(alpha: number, dt: number) {
     for (let i = 1; i < 5; i++) { const k = i / 5; g.lineTo(b.x1 + (b.x2 - b.x1) * k + (Math.random() - 0.5) * 8, b.y1 + (b.y2 - b.y1) * k + (Math.random() - 0.5) * 8); }
     g.lineTo(b.x2, b.y2); g.stroke();
   }
-  for (const gh of ghosts) { g.globalAlpha = 0.4 * (1 - gh.t / 0.25); drawSprite(g, heroFrames(gh.cls)[1], gh.x, gh.y, gh.flip, true); }
+  for (const gh of ghosts) { g.globalAlpha = 0.4 * (1 - gh.t / 0.25); flat("#bfe8ff", () => drawHeroCos(g, bank, { pid: 0, cls: gh.cls, cos: {}, fx: gh.flip ? -1 : 1, fy: 0, moving: true, walk: 4, swingK: 0 }, gh.x, gh.y, t)); }
   g.globalAlpha = 1;
   type D = { y: number; f: () => void };
   const list: D[] = [];
+  /** draw something that stands up (a sprite) at full height even when the ground is squashed */
+  const up = (x: number, y: number, f: () => void) => sq === 1 ? f : () => { g.save(); g.translate(x, y); g.scale(1, 1 / sq); g.translate(-x, -y); f(); g.restore(); };
   for (const e of s.enemies) {
     if (e.dead || !onScreen(e.x, e.y, 60)) continue;
     const ex = lerp(e.px, e.x, alpha), ey = lerp(e.py, e.y, alpha);
-    list.push({ y: ey, f: () => drawEnemy(g, e, ex, ey, t) });
+    list.push({ y: ey, f: up(ex, ey, () => drawEnemy(g, e, ex, ey, t)) });
   }
   for (const m of s.summons) {
     if (!onScreen(m.x, m.y)) continue;
     const mx = lerp(m.px, m.x, alpha), my = lerp(m.py, m.y, alpha);
-    if (m.build) { list.push({ y: my, f: () => drawConstruct(g, s, m, mx, my, t) }); continue; }
-    list.push({ y: my, f: () => {
+    if (m.build) { list.push({ y: my, f: up(mx, my, () => drawConstruct(g, s, m, mx, my, t)) }); continue; }
+    list.push({ y: my, f: up(mx, my, () => {
       const frames = m.kind === "raven" ? bank.raven : bank.imp;
       const fr = frames[Math.floor(t * 8 + m.id) % 2];
       const yy = m.kind === "raven" ? my - 8 + Math.sin(t * 6 + m.id) * 2 : my;
@@ -940,7 +986,7 @@ function render(alpha: number, dt: number) {
       g.globalAlpha = m.life < 1.5 && Math.floor(t * 10) % 2 ? 0.5 : 1;
       drawSprite(g, fr, mx, yy, m.fx < 0, false, m.size);
       g.globalAlpha = 1;
-    } });
+    }) });
   }
   if (hth) {
     for (const d of s.rift.hideout?.decor ?? []) { if (s.map.tiles[d.y * s.map.w + d.x] !== 0) continue; const x = (d.x + 0.5) * s.map.ts, y = (d.y + 1) * s.map.ts - 2; list.push({ y: d.id === "rug" ? -1e9 : y, f: () => drawDecor(g, d.id, x, y, t) }); }
@@ -966,9 +1012,9 @@ function render(alpha: number, dt: number) {
   for (const q of s.players) {
     if (q.dead) { list.push({ y: q.y, f: () => drawFallen(g, q, q.x, q.y, t) }); continue; }
     const qx = lerp(q.px, q.x, alpha), qy = lerp(q.py, q.y, alpha);
-    list.push({ y: qy, f: () => drawHero(g, q, qx, qy, t) });
+    list.push({ y: qy, f: up(qx, qy, () => drawHero(g, q, qx, qy, t)) });
     const pt = pets.get(q.pid);
-    if (pt && bank.pets[q.pet]) list.push({ y: pt.y, f: () => drawPet(g, q, pt, t) });
+    if (pt && bank.pets[q.pet]) list.push({ y: pt.y, f: up(pt.x, pt.y, () => drawPet(g, q, pt, t)) });
   }
   list.sort((a, b) => a.y - b.y);
   for (const d of list) d.f();
@@ -977,6 +1023,7 @@ function render(alpha: number, dt: number) {
     const x = lerp(pr.px, pr.x, alpha), y = lerp(pr.py, pr.y, alpha);
     const [nx, ny] = norm2(pr.vx, pr.vy);
     const pv = pr.team === 0 ? fxOf(pr.pid, pr.skill) : undefined;
+    lights.add(x, y, 26, 0.75, pv?.main ?? (pr.fire ? "#ff8a1f" : pr.cold ? "#9be0ff" : pr.team === 0 ? "#c9b8ff" : "#ff5a5a"));
     if (pv) {
       // premium effect: a glowing head in the style's colours with its own trail
       g.globalAlpha = 0.35; g.fillStyle = pv.accent; g.beginPath(); g.arc(x, y, pr.r + 4, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
@@ -1009,6 +1056,12 @@ function render(alpha: number, dt: number) {
       g.fillStyle = (Math.floor(t * 10) % 2) ? "#f2ead3" : "#ffd23f"; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
   }
+  // lighting: darken the scene except around heroes, fire, magic and loot (effects below stay bright)
+  {
+    const gloom = s.rift.mods.includes("gloom");
+    const amb = (hth ? (hth.map.open ? 0.1 : 0.2) : 0.36) + (gloom ? 0.22 : 0);
+    lights.render(g, sx, sy, W, H, amb, hth ? "#0a0814" : (sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0a0614");
+  }
   g.lineWidth = 1;
   for (const a of arcs) {
     const k2 = a.t / 0.13;
@@ -1028,32 +1081,38 @@ function render(alpha: number, dt: number) {
     if (r.fill) { g.globalAlpha = 0.25 * (1 - k2); g.fillStyle = r.color; g.fill(); }
     g.globalAlpha = 1; g.lineWidth = 1;
   }
-  for (const pa of particles) {
-    g.globalAlpha = Math.min(1, (pa.life / pa.max) * 1.5);
-    g.fillStyle = pa.color; g.fillRect(Math.round(pa.x), Math.round(pa.y), pa.size, pa.size);
+  for (let i = 0; i < particles.length; i++) {
+    const pa = particles[i], a = Math.min(1, (pa.life / pa.max) * 1.5);
+    // bright sparks glow (capped for phones); dark ones (smoke) are soft discs
+    if (i < 260 && bright(pa.color)) mote(g, pa.x, pa.y, 0.45 + pa.size * 0.35, pa.color, a);
+    else { g.globalAlpha = a * 0.85; g.fillStyle = pa.color; g.beginPath(); g.arc(pa.x, pa.y, 0.35 + pa.size * 0.4, 0, Math.PI * 2); g.fill(); }
   }
   g.globalAlpha = 1;
   if (hth) drawThemeAir(g, s.map, hth, t);
   g.restore();
-  const dark = s.rift.mods.includes("gloom");
-  if (!vignette || vignette.width !== W || vignette.height !== H || vignetteDark !== dark) {
-    vignette = document.createElement("canvas"); vignette.width = W; vignette.height = H; vignetteDark = dark;
-    const v = vignette.getContext("2d")!;
-    const gr = v.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (dark ? 0.12 : 0.25), W / 2, H / 2, Math.max(W, H) * (dark ? 0.45 : 0.7));
-    gr.addColorStop(0, "rgba(5,2,10,0)"); gr.addColorStop(1, `rgba(5,2,10,${dark ? 0.95 : 0.75})`);
-    v.fillStyle = gr; v.fillRect(0, 0, W, H);
-  }
-  g.drawImage(vignette, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(wb, 0, 0, W * pix, H * pix);
+  g.setTransform(pix, 0, 0, pix, 0, 0);
+  drawVignette(g, W, H0, s);
+  g.setTransform(1, 0, 0, 1, 0, 0);
   drawHud(s, sx, sy, t);
+}
+function drawVignette(g: CanvasRenderingContext2D, W: number, H1: number, s: SimState) {
+  const dark = s.rift.mods.includes("gloom");
+  if (!vignette || vignette.width !== Math.ceil(W) || vignette.height !== Math.ceil(H1) || vignetteDark !== dark) {
+    vignette = document.createElement("canvas"); vignette.width = Math.ceil(W); vignette.height = Math.ceil(H1); vignetteDark = dark;
+    const v = vignette.getContext("2d")!;
+    const gr = v.createRadialGradient(W / 2, H1 / 2, Math.min(W, H1) * (dark ? 0.12 : 0.25), W / 2, H1 / 2, Math.max(W, H1) * (dark ? 0.45 : 0.7));
+    gr.addColorStop(0, "rgba(5,2,10,0)"); gr.addColorStop(1, `rgba(5,2,10,${dark ? 0.95 : 0.75})`);
+    v.fillStyle = gr; v.fillRect(0, 0, W, H1);
+  }
+  g.imageSmoothingEnabled = true;
+  g.drawImage(vignette, 0, 0, W, H1);
 }
 const RARITY_IDX: Record<string, number> = { common: 0, magic: 1, rare: 2, legendary: 3, set: 4, mythic: 5 };
 const RARITY_ORDER_IDX = (r: string) => RARITY_IDX[r] ?? 0;
 
 function norm2(x: number, y: number): [number, number] { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; }
 function shadow(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  g.fillStyle = "rgba(0,0,0,0.4)"; g.beginPath(); g.ellipse(Math.round(x), Math.round(y) + 1, r + 1, r * 0.5, 0, 0, Math.PI * 2); g.fill();
+  softShadow(g, x, y + 0.5, r + 1.5, (r + 1) * 0.55);
 }
 function drawSprite(g: CanvasRenderingContext2D, sp: Sprite, x: number, y: number, flip: boolean, white: boolean, scale = 1) {
   const img = white ? sp.flash : sp.img;
@@ -1213,10 +1272,12 @@ function drawHero(g: CanvasRenderingContext2D, p: Player, x: number, y: number, 
   if (au?.fade && !ending) g.globalAlpha = Math.min(g.globalAlpha, au.fade);
   const look = gearLook(p);
   const cos = look.set && profile.settings.setLooks !== false ? { ...(p.cos ?? {}), dye: "set:" + look.set } : p.cos ?? {};
-  const fr = drawHeroCos(g, bank, { pid: p.pid, cls: p.cls, cos, fx: p.fx, fy: p.fy, moving: p.moving, walk: p.walk, swingK }, x, y, t, emitFx);
+  const view = { pid: p.pid, cls: p.cls, cos, fx: p.fx, fy: p.fy, moving: p.moving, walk: p.walk, swingK };
+  const fr = drawHeroCos(g, bank, view, x, y, t, emitFx);
   if (!p.dead) gearMarks(g, p, look, x, y, fr.h, t);
-  if (au?.tint && !ending) { g.globalAlpha = 0.25 + 0.12 * Math.sin(t * 10); drawSprite(g, fr, x, y, p.fx < 0, true); g.globalAlpha = 1; }
-  if (p.pid === ME && hurtFlash > 0.2) { g.globalAlpha = 0.6; drawSprite(g, fr, x, y, p.fx < 0, true); }
+  if (au?.tint && !ending) { g.globalAlpha = 0.25 + 0.12 * Math.sin(t * 10); flat(au.glow, () => drawHeroCos(g, bank, view, x, y, t)); g.globalAlpha = 1; }
+  if (p.pid === ME && hurtFlash > 0.2) { g.globalAlpha = 0.55; flat("#ffffff", () => drawHeroCos(g, bank, view, x, y, t)); }
+  lights.add(x, y - 8, p.pid === ME ? 78 : 60, 1, au && !ending ? au.color : undefined);
   if (sc !== 1) g.restore();
   g.globalAlpha = 1;
   if (au && !ending) auraFront(g, au, x, y - fr.h * sc / 2, t);
@@ -1315,6 +1376,31 @@ const SHORT: Record<string, string> = { cleave: "Cleave", ember_lance: "Lance", 
   spark: "Spark", magic_missile: "Missile", static_touch: "Touch", chain_lightning: "Chain", arcane_orb: "Orb", thunderstorm: "Storm", disintegrate: "Beam", blink: "Blink", mana_shield: "Shield", static_field: "Field", storm_avatar: "Avatar", black_hole: "Hole", arcane_torrent: "Torrent",
   rivet_shot: "Rivet", bone_mallet: "Mallet", bone_turret: "Turret", spike_ward: "Spikes", marrow_mortar: "Mortar", scrap_burst: "Burst", war_totem: "Totem", mending_lantern: "Lantern", recoil_vault: "Vault", bone_plating: "Plating", overcharge: "Charge", ossuary_colossus: "Colossus", bone_battery: "Battery",
   searing_strike: "Sear", shield_bash: "Bash", whirling_ash: "Whirl", molten_hammer: "Hammer", iron_skin: "Iron", chain_hook: "Hook", phoenix_form: "Phoenix", inferno_pillar: "Inferno", bone_shot: "Bone", shadow_knives: "Knives", hex_rain: "Rain", soulpiercer: "Pierce", smoke_veil: "Smoke", night_hunt: "Hunt", banshee_wail: "Wail" };
+/** 3D view: how tall an enemy model stands, in game px (for bars and names over it) */
+function enemyTop(e: Enemy) { return (e.kind === "king" ? 52 : e.kind === "guardian" ? 40 : e.r * 2.4 + 10) * (e.scale || 1) * (e.elite ? 1.15 : 1); }
+/** 3D view: life bars over heroes and hurt enemies, drawn sharp at screen resolution */
+function worldBars(c: CanvasRenderingContext2D, s: SimState, wp: (x: number, y: number, h: number) => [number, number], W: number, H: number) {
+  const z = pix / dpr;
+  const bar = (x: number, y: number, w: number, k: number, col: string, extra?: number) => {
+    if (x < -40 || x > W + 40 || y < -20 || y > H + 20) return;
+    const bx = Math.round(x - w / 2), by = Math.round(y);
+    c.fillStyle = "#140c1c"; c.fillRect(bx - 1, by - 1, w + 2, 6);
+    c.fillStyle = col; c.fillRect(bx, by, Math.round(w * Math.max(0, Math.min(1, k))), 4);
+    if (extra) { c.fillStyle = "#bfe8ff"; c.fillRect(bx, by, Math.round(w * Math.min(1, extra)), 1.5); }
+  };
+  for (const e of s.enemies) {
+    if (e.dead || !(e.hp < e.maxHp || e.elite) || e.kind === "guardian" || e.kind === "king") continue;
+    const [x, y] = wp(e.x, e.y, enemyTop(e));
+    bar(x, y, Math.max(18, (e.r * 2 + 2) * z * 0.8), e.hp / e.maxHp, e.elite ? "#c9a0ff" : "#d93a3a");
+  }
+  if (!profile.settings.hpbar) return;
+  for (const p of s.players) {
+    if (p.dead) continue;
+    const [x, y] = wp(p.x, p.y, (p.colossusT ?? 0) > 0 ? 56 : 32);
+    const k = p.hp / p.stats.maxHp;
+    bar(x, y, 16 * z * 0.8, k, k > 0.5 ? "#5ee06a" : k > 0.25 ? "#ffd23f" : "#ff4a4a", p.barrier && p.barrier > 0.5 ? p.barrier / p.stats.maxHp : 0);
+  }
+}
 function drawHud(s: SimState, sx: number, sy: number, t: number) {
   const c = ctx, S = dpr;
   c.save();
@@ -1323,10 +1409,13 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   const L = 10 + ins.left, T = 10 + ins.top;
   const font = (px: number) => `${px}px "GameFont", ui-monospace, monospace`;
   c.textAlign = "center"; c.textBaseline = "middle";
+  /** a world point (game px, lifted h px) on screen in CSS px */
+  const wp = (x: number, y: number, h: number): [number, number] => (on3d && v3d ? v3d.project(x, y, h) : [((x - sx) * pix) / S, ((y - sy - h) * pix) / S]);
+  if (on3d) worldBars(c, s, wp, W, H);
   for (const n of nums) {
     const k = n.t / 0.8;
     const scale = n.t < 0.08 ? 1 + (1 - n.t / 0.08) * 0.8 : 1;
-    const px = ((n.x - sx) * pix) / S, py = ((n.y - sy - n.t * 22) * pix) / S;
+    const [px, py] = wp(n.x, n.y, n.t * 22 + (on3d ? 14 : 0));
     c.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
     c.font = font(Math.round(13 * n.size * scale));
     c.lineWidth = 3; c.strokeStyle = "#140c1c"; c.strokeText(n.text, px, py);
@@ -1335,7 +1424,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.globalAlpha = 1;
   // hideout station and portal names, drawn sharp at screen resolution
   for (const lb of hideLabels) {
-    const px = ((lb.x - sx) * pix) / S, py = ((lb.y - sy) * pix) / S, fs = Math.round((lb.size * pix) / S * 0.9);
+    const [px, py] = wp(lb.x, lb.y, 0), fs = Math.round((lb.size * pix) / S * 0.9);
     c.font = font(fs); c.textBaseline = "alphabetic";
     const w = c.measureText(lb.text).width;
     c.fillStyle = "rgba(10,6,14,0.75)"; c.fillRect(px - w / 2 - 4, py - fs * 0.85, w + 8, fs * 1.1);
@@ -1346,7 +1435,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.font = font(11);
   for (const l of s.loot) {
     if (l.owner !== ME || l.item.rarity === "common" || RARITY_ORDER_IDX(l.item.rarity) < RARITY_ORDER_IDX(profile.filter)) continue;
-    const px = ((l.x - sx) * pix) / S, py = ((l.y - sy - 14) * pix) / S;
+    const [px, py] = wp(l.x, l.y, on3d ? 18 : 14);
     if (px < -50 || px > W + 50 || py < -20 || py > H + 20) continue;
     const name = (l.item.quality ? l.item.quality[0].toUpperCase() + l.item.quality.slice(1) + " " : "") + l.item.name;
     c.lineWidth = 3; c.strokeStyle = "#000"; c.strokeText(name, px, py);
@@ -1356,7 +1445,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.font = font(10);
   for (const e of s.enemies) {
     if (e.dead || !e.elite) continue;
-    const px = ((e.x - sx) * pix) / S, py = ((e.y - sy - e.r * 2 - 14) * pix) / S;
+    const [px, py] = wp(e.x, e.y, on3d ? enemyTop(e) + 10 : e.r * 2 + 14);
     if (px < -50 || px > W + 50 || py < -20 || py > H + 20) continue;
     const txt = e.affixes.map((a) => a[0].toUpperCase() + a.slice(1)).join(" · ");
     c.lineWidth = 3; c.strokeStyle = "#000"; c.strokeText(txt, px, py); c.fillStyle = "#c9a0ff"; c.fillText(txt, px, py);
@@ -1534,16 +1623,15 @@ function drawHubBackdrop(t: number) {
   if (hubBg !== null && t - hubBg < 0.1) return;
   hubBg = t;
   const W = wb.width, H = wb.height, g = wctx;
+  g.setTransform(pix, 0, 0, pix, 0, 0);
   g.fillStyle = "#0e0a14"; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 40; i++) {
     const x = ((i * 97 + t * (8 + (i % 5) * 3)) % (W + 20)) - 10;
     const y = H - ((i * 53 + t * (10 + (i % 7) * 4)) % (H + 20));
-    g.fillStyle = i % 3 ? "#ff8a1f" : "#ffd23f"; g.globalAlpha = 0.3 + (i % 4) * 0.15;
-    g.fillRect(Math.round(x), Math.round(y), 1, 1);
+    mote(g, x, y, 0.6, i % 3 ? "#ff8a1f" : "#ffd23f", 0.3 + (i % 4) * 0.15);
   }
   g.globalAlpha = 1;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(wb, 0, 0, W * pix, H * pix);
+  g.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 // ------------------------------------------------------------------ co-op / live
