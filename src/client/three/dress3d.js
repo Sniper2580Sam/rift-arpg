@@ -49,45 +49,47 @@ function dress(m, l) {
   const face = new T.Group(); face.position.set(0, 0, 0.05); head.add(face);
   const f = (geo, mat, x, y, z) => mesh(geo, mat, x, y, z, face, false);
 
-  // ---- body: sex, build, height and proportions (the head keeps its own size)
+  // ---- body: sex, build, height and proportions
   const [bw0, bd0] = BUILD[l.body] ?? BUILD.average;
-  const w = bw0 * (fem ? 0.9 : 1) * (1 + S("shoulders") * 0.1 + S("weight") * 0.1 + S("muscle") * 0.05);
-  const d = bd0 * (1 + S("weight") * 0.12 + S("chest") * 0.04);
-  const hgt = (HEIGHT[l.height] ?? 1) * (fem ? 0.96 : 1) * (1 + S("height") * 0.06) * (1 + S("legs") * 0.03);
+  const w = bw0 * (fem ? 0.9 : 1) * (1 + S("shoulders") * 0.06 + S("weight") * 0.16 + S("muscle") * 0.06);
+  const d = bd0 * (1 + S("weight") * 0.2);
+  const hgt = (HEIGHT[l.height] ?? 1) * (fem ? 0.96 : 1) * (1 + S("height") * 0.1);
   body.scale.set(w, hgt, d);
-  const hs = (fem ? 0.97 : 1) * (1 + S("headSize") * 0.1);
+  const hs = (fem ? 0.97 : 1) * (1 + S("headSize") * 0.18);
   head.scale.set(hs / w, hs / hgt, hs / d);
-  // bust and glutes: soft rounded shapes in the torso's own cloth or armour, kept inside a natural range
-  const torso = body.children.filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y > 3.4 && o.position.y < 4.8).sort((a, b) => b.geometry.parameters.radiusTop - a.geometry.parameters.radiusTop)[0];
-  const hips = body.children.filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y > 1.5 && o.position.y < 3.2).sort((a, b) => b.geometry.parameters.radiusTop - a.geometry.parameters.radiusTop)[0];
-  if (torso) {
-    const tr = torso.geometry.parameters.radiusTop, ty = torso.position.y + torso.geometry.parameters.height * 0.18;
-    const bust = clamp((fem ? 0.55 : 0) + S("bust") * 0.45, 0, 1);
-    if (bust > 0.05) for (const sd of [-1, 1]) {
-      const r = 0.26 + 0.1 * bust;
-      const b = mesh(sph(r, 10), torso.material, sd * tr * 0.38, ty, tr * 0.7, body);
-      b.scale.set(1, 0.9, 0.4 + 0.25 * bust);
-    }
-    const glutes = clamp((fem ? 0.45 : 0.2) + S("glutes") * 0.4, 0, 1);
-    const gy = hips ? Math.min(3, hips.position.y + 0.6) : 2.9, gm = (hips ?? torso).material;
-    if (glutes > 0.05) for (const sd of [-1, 1]) {
-      const r = 0.32 + 0.1 * glutes;
-      const g = mesh(sph(r, 10), gm, sd * 0.32, gy, -tr * 0.6, body);
-      g.scale.set(1, 0.9, 0.4 + 0.3 * glutes);
-    }
-  }
+  // legs: length (the body rides up so the feet stay on the ground), thickness by weight, boot size
+  const legK = 1 + S("legs") * 0.3, lift = (legK - 1) * 2.3;
+  for (const lg of [m.legL, m.legR]) if (lg) { lg.scale.set(1 + S("weight") * 0.1, legK, 1 + S("weight") * 0.1); const boot = lg.children[1]; if (boot) boot.scale.setScalar(1 + S("footSize") * 0.5); }
+  if (lift) { const anim = m.anim; m.anim = (st) => { anim(st); body.position.y += lift; }; body.position.y += lift; }
+  // arms: thickness (muscle and weight add to it); shoulders: pad size and spread
+  const armT = 1 + S("arms") * 0.45 + S("muscle") * 0.25 + S("weight") * 0.15;
+  for (const ar of [m.armL, m.armR]) { const limb = ar?.children[0]; if (limb?.isMesh) limb.scale.set(armT, 1, armT); }
+  for (const o of body.children) if (o.isMesh && o.geometry?.type === "SphereGeometry" && Math.abs(o.position.x) > 0.9 && o.position.y > 4.6) { const k = 1 + S("shoulders") * 0.3 + S("muscle") * 0.15; o.scale.multiplyScalar(k); o.position.x *= 1 + S("shoulders") * 0.12; }
+  // neck: a skin column under the head, longer or thicker with the sliders
+  const neckExt = S("neckLength") * 0.5;
+  head.position.y += neckExt;
+  const neck = mesh(cyl(0.3 * (1 + S("neckWidth") * 0.5), 0.36 * (1 + S("neckWidth") * 0.5), 1.1 + neckExt, 8), M(lookColor(l, "skin")), 0, head.position.y - 0.75 - neckExt * 0.5, 0, body);
+  neck.userData.lk = "neck";
+  // chest, bust, waist, hips, glutes: reshape the torso and the clothing or armour over it (one smooth bulge per
+  // layer, so nothing pokes through); the amounts stay inside a natural, rounded range
+  const torso = body.children.filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y > 3.4 && o.position.y < 4.8 && o.userData.lk !== "neck").sort((a, b) => b.geometry.parameters.radiusTop - a.geometry.parameters.radiusTop)[0];
+  const chestY = torso ? torso.position.y + torso.geometry.parameters.height * 0.1 : 4.1;
+  reshape(body, {
+    bust: clamp((fem ? 0.55 : 0) + S("bust") * 0.45, 0, 1), glutes: clamp((fem ? 0.45 : 0.15) + S("glutes") * 0.4, 0, 1),
+    waist: S("waist") + (fem ? -0.25 : 0), hips: S("hips") + (fem ? 0.3 : 0), chest: S("chest"), chestY,
+  });
 
   // ---- head shape and jaw
   const [hsx, jw0, jl0] = HEAD[l.head] ?? HEAD.oval;
-  if (skull) skull.scale.set(hsx[0] * (1 + S("forehead") * 0.04), hsx[1] * (1 + S("forehead") * 0.05), hsx[2]);
-  const jawW = jw0 * (fem ? 0.86 : 1) * (1 + S("jawWidth") * 0.2) * (1 + S("cheekbones") * 0.04);
-  const jawL = jl0 * (fem ? 0.92 : 1) * (1 + S("chin") * 0.15);
+  if (skull) skull.scale.set(hsx[0] * (1 + S("forehead") * 0.08), hsx[1] * (1 + S("forehead") * 0.14), hsx[2]);
+  const jawW = jw0 * (fem ? 0.86 : 1) * (1 + S("jawWidth") * 0.3) * (1 + S("cheekbones") * 0.1);
+  const jawL = jl0 * (fem ? 0.92 : 1) * (1 + S("chin") * 0.3);
   const jaw = f(sph(R * 0.78, 9), skinM, 0, -R * 0.42, R * 0.12);
   jaw.scale.set(jawW, 0.62 * jawL, 0.86);
-  if (S("cheekbones") > 0.2) for (const sd of [-1, 1]) f(sph(R * 0.22, 6), skinM, sd * R * 0.62, -R * 0.08, R * 0.6).scale.set(1, 0.7, 0.8);
+  if (S("cheekbones") > 0.1) for (const sd of [-1, 1]) f(sph(R * 0.3, 7), skinM, sd * R * 0.62, -R * 0.1, R * 0.55).scale.set(1, 0.8 + S("cheekbones") * 0.3, 0.8);
   // ears (hidden under a helm or hood)
   if (!hasGear) {
-    const es = 1 + S("earSize") * 0.3, ep = Math.max(0, S("earPoint"));
+    const es = 1 + S("earSize") * 0.55, ep = Math.max(0, S("earPoint"));
     for (const sd of [-1, 1]) {
       f(sph(R * 0.2, 6), skinM, sd * R * 0.98, -R * 0.02, -R * 0.05).scale.set(0.5 * es, 1 * es, 0.8 * es);
       if (ep > 0.05) { const tip = f(cone(R * 0.12 * es, R * (0.35 + ep * 0.6), 5), skinM, sd * R * (1.02 + ep * 0.18), R * (0.18 + ep * 0.22), -R * 0.08); tip.rotation.z = -sd * (0.7 + ep * 0.2); }
@@ -96,7 +98,7 @@ function dress(m, l) {
 
   // ---- eyes, brows, nose, mouth
   const es = F[0] * (1 + S("eyeSize") * 0.22) * (fem ? 1.08 : 1);
-  const ex = R * 0.36 * (1 + S("eyeSpacing") * 0.14), ey = R * 0.1, ez = R * (0.9 - Math.max(0, S("eyeDepth")) * 0.06);
+  const ex = R * 0.36 * (1 + S("eyeSpacing") * 0.28), ey = R * 0.1, ez = R * (0.9 - S("eyeDepth") * 0.1);
   const tilt = F[1] + S("eyeTilt") * 0.25;
   for (const sd of [-1, 1]) {
     const id = sd < 0 ? l.eyes : l.eyes2, col = lookColor(l, sd < 0 ? "eyes" : "eyes2"), glow = lookOpt("eyes", id)?.glow;
@@ -108,7 +110,7 @@ function dress(m, l) {
     // brows in the hair colour
     if (l.brows !== "none") {
       const th = (l.brows === "thick" ? 0.075 : l.brows === "straight" ? 0.045 : 0.055) * (fem ? 0.8 : 1);
-      const by = ey + R * (0.24 + F[2] + S("browHeight") * 0.06);
+      const by = ey + R * (0.24 + F[2] + S("browHeight") * 0.14);
       const br = f(box(R * 0.36, R * th * 1.6, R * 0.08), hairM, sd * ex, by, ez + R * 0.04);
       br.rotation.z = sd * (F[3] + (l.brows === "angled" ? 0.25 : 0)) * -1 + (l.brows === "arched" ? sd * -0.15 : 0);
       if (l.brows === "split" && sd < 0) f(box(R * 0.04, R * 0.2, R * 0.1), skinM, sd * ex + R * 0.02, by, ez + R * 0.06);
@@ -117,7 +119,7 @@ function dress(m, l) {
   const nl = 1 + S("noseLength") * 0.35, nw = 1 + S("noseWidth") * 0.4;
   const nose = f(cone(R * 0.12 * nw, R * 0.42 * nl, 4), M(mix(skin, "#ffffff", 0.04)), 0, -R * 0.12, R * 0.98);
   nose.rotation.x = 1.25 - S("noseTip") * 0.35 - S("noseBridge") * 0.15; nose.scale.set(1, 1, 0.8);
-  const lips = (1 + S("lips") * 0.6) * (fem ? 1.35 : 1), mw = (1 + S("mouthWidth") * 0.3) * (fem ? 0.9 : 1);
+  const lips = (1 + S("lips") * 0.9) * (fem ? 1.35 : 1), mw = (1 + S("mouthWidth") * 0.55) * (fem ? 0.9 : 1);
   const lipM = M(mix(skin, fem ? "#a8304a" : "#6a2a2a", fem ? 0.35 : 0.25));
   const my = -R * (0.42 + S("noseLength") * 0.04);
   const mouth = f(box(R * 0.42 * mw, R * 0.05 * lips, R * 0.08), lipM, 0, my, R * 0.86);
@@ -140,6 +142,55 @@ function dress(m, l) {
 
   // ---- hair
   hair(f, l.hair, R, hairM, hasGear);
+}
+
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+/** Swap each torso-layer mesh (cylinders and boxes) for a finer copy and push its vertices: bust and glutes as soft
+ *  bulges on the front and back, waist, hips and chest as width changes. Every layer gets the same displacement
+ *  (in body space), so armour, cloth, belts and tabards stay together. */
+function reshape(body, o) {
+  if (!o.bust && !o.glutes && !o.waist && !o.hips && !o.chest) return;
+  const v = new T.Vector3(), inv = new T.Matrix4();
+  const hipY = 2.85, waistY = 3.3;
+  for (const mh of [...body.children]) {
+    if (!mh.isMesh || mh.userData.lk === "neck" || mh.userData.lk === "gear") continue;
+    const g0 = mh.geometry, ty = g0?.type, P = g0?.parameters;
+    let g;
+    if (ty === "CylinderGeometry") g = new T.CylinderGeometry(P.radiusTop, P.radiusBottom, P.height, P.radialSegments * 3, 10);
+    else if (ty === "BoxGeometry") g = new T.BoxGeometry(P.width, P.height, P.depth, 4, 8, 2);
+    else if (ty === "SphereGeometry" && Math.abs(mh.position.x) < 0.9 && mh.position.y < 3.2 && mh.position.y > 2.4) g = null; // belt buckle: just move it
+    else continue;
+    mh.updateMatrix(); inv.copy(mh.matrix).invert();
+    const move = (x, y, z) => {
+      let dx = 0, dz = 0;
+      // width changes (radial scale about the spine)
+      const sc = (cy, sig, k) => { const f = Math.exp(-(((y - cy) / sig) ** 2)); dx += x * k * f; dz += z * k * f; };
+      if (o.waist) sc(waistY, 0.55, o.waist * 0.3);
+      if (o.hips) sc(hipY, 0.5, o.hips * 0.3);
+      if (o.chest) sc(o.chestY, 0.6, o.chest * 0.2);
+      // bust: two rounded lobes on the front of the chest
+      if (o.bust) for (const sd of [-1, 1]) {
+        const dist = Math.hypot((x - sd * 0.4) / 0.55, (y - (o.chestY - 0.05)) / 0.65);
+        dz += o.bust * 0.72 * smooth(1 - dist) * smooth(z / 0.5) * (0.7 + 0.6 * clamp(z, 0, 1.2));
+      }
+      // glutes: two rounded lobes on the back, over the hips
+      if (o.glutes) for (const sd of [-1, 1]) {
+        const dist = Math.hypot((x - sd * 0.4) / 0.6, (y - hipY) / 0.85);
+        dz -= o.glutes * 0.42 * smooth(1 - dist) * smooth(-z / 0.5) * (0.7 + 0.6 * clamp(-z, 0, 1.2));
+      }
+      return [dx, dz];
+    };
+    if (!g) { const [dx, dz] = move(mh.position.x, mh.position.y, mh.position.z); mh.position.x += dx; mh.position.z += dz; continue; }
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mh.matrix);
+      const [dx, dz] = move(v.x, v.y, v.z);
+      v.x += dx; v.z += dz; v.applyMatrix4(inv);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    mh.geometry = g;
+  }
 }
 
 function mark(f, id, R, ex, ey, ez, my, skin, ink) {

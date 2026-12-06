@@ -128,7 +128,7 @@ export function ashknight(P0) {
   mesh(cyl(0.35, 0.35, 0.3, 8), goldM, -0.45, -1.7, 0.75, armL).rotation.set(Math.PI / 2, 0, 0);
   const cape = mesh(G("cape", () => new T.PlaneGeometry(2.3, 4.2, 2, 6)), clothM(P.cape), 0, 3.2, -0.95, body); cape.rotation.x = 0.12;
   const back = grp(body, 0, 4.7, -0.8);
-  return { g: h, body, head, back, tip, anim(s) {
+  return { g: h, body, head, back, tip, legL, legR, armL, armR, anim(s) {
     walk({ body, legL, legR }, s);
     const a = s.atk ?? 0;
     // a swing: a runs 1 -> 0 over the attack; the sword starts raised and cuts down across
@@ -168,7 +168,7 @@ export function gloomstalker(P0) {
   const tip = grp(bow, 0, 1.9, 0.1); flourish(P, bow, 1.7);
   const cape = mesh(G("cape2", () => new T.PlaneGeometry(2.0, 3.8, 2, 6)), cloak, 0, 3.4, -0.85, body); cape.rotation.x = 0.1;
   const back = grp(body, 0, 4.6, -0.7);
-  return { g: h, body, head, back, tip, anim(s) {
+  return { g: h, body, head, back, tip, legL, legR, armL, armR, anim(s) {
     walk({ body, legL, legR }, s);
     const a = s.atk ?? 0;
     armL.rotation.x = a > 0 ? -1.2 : s.moving ? Math.sin(s.t * 10) * 0.3 : -0.3;
@@ -206,7 +206,7 @@ export function stormcaller(P0) {
   const tip = grp(staff, 0, 4.6, 0); if (P.wstyle && P.wstyle !== "crystal" && P.wstyle !== "royal") flourish(P, staff, 4.9);
   const armL = grp(body, -1.15, 5, 0); limb(armL, [0, 0, 0], [-0.25, -1.8, 0.4], 0.32, robe); mesh(sph(0.3, 6), skin, -0.28, -2.05, 0.45, armL);
   const back = grp(body, 0, 5, -0.8);
-  return { g: h, body, head, back, tip, orb, anim(s) {
+  return { g: h, body, head, back, tip, legL, legR, armL, armR, orb, anim(s) {
     walk({ body, legL, legR }, s, 0.6);
     skirt.scale.x = 1 + (s.moving ? Math.sin(s.t * 10) * 0.04 : 0);
     const a = s.atk ?? 0;
@@ -240,7 +240,7 @@ export function bonewright(P0) {
   const tip = grp(staff, 0, 4.6, 0); flourish(P, staff, 4.7);
   const armL = grp(body, -1.1, 4.9, 0); limb(armL, [0, 0, 0], [-0.25, -1.8, 0.4], 0.3, robe); mesh(sph(0.28, 6), bone, -0.28, -2.05, 0.45, armL);
   const back = grp(body, 0, 4.8, -0.8);
-  return { g: h, body, head, back, tip, anim(s) {
+  return { g: h, body, head, back, tip, legL, legR, armL, armR, anim(s) {
     walk({ body, legL, legR }, s, 0.7);
     const a = s.atk ?? 0;
     armR.rotation.x = a > 0 ? -1 - Math.sin(a * Math.PI) * 0.6 : -0.15;
