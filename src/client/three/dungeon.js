@@ -2,10 +2,11 @@
 // Units are decimetres like the hero (a hero is ~17 tall).
 import * as T from "three";
 
-function stoneMaterial(kind) {
-  const m = new T.MeshStandardMaterial({ color: kind === "floor" ? 0x3e3a36 : 0x3a3638, roughness: 0.92 });
+/** Stone with flagstone/brick slabs, grout, grime and a bump, in world space (k = world units per decimetre). */
+export function stoneMaterial(kind, k = 1, tint) {
+  const m = new T.MeshStandardMaterial({ color: tint ?? (kind === "floor" ? 0x3e3a36 : 0x3a3638), roughness: 0.92 });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n#ifdef USE_INSTANCING\nvW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vW;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -15,7 +16,7 @@ float fbm(vec2 p){ return n2(p) * 0.5 + n2(p * 2.1) * 0.25 + n2(p * 4.3) * 0.15 
 vec2 slabs(vec2 p, vec2 size){ float row = floor(p.y / size.y); p.x += h2(vec2(row, 3.0)) * size.x; vec2 c = floor(p / size), f = fract(p / size) * size;
   float e = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y)); return vec2(smoothstep(0.1, 0.45, e + (n2(p * 1.5) - 0.5) * 0.25), h2(c)); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-        vec2 uvp = ${kind === "floor" ? "vW.xz" : "vec2(vW.x + vW.z, vW.y)"};
+        vec2 uvp = ${kind === "floor" ? "vW.xz" : "vec2(vW.x + vW.z, vW.y)"} / ${k.toFixed(3)};
         vec2 s = slabs(uvp, ${kind === "floor" ? "vec2(9.0, 6.5)" : "vec2(9.0, 5.0)"});
         float d = fbm(uvp * 0.35), grime = fbm(uvp * 0.08 + 7.0);
         diffuseColor.rgb *= (0.55 + 0.45 * s.y + 0.35 * d) * mix(0.18, 1.0, s.x) * mix(0.7, 1.05, grime);
@@ -35,7 +36,7 @@ vec2 slabs(vec2 p, vec2 size){ float row = floor(p.y / size.y); p.x += h2(vec2(r
   return m;
 }
 
-function fireTexture() {
+export function fireTexture() {
   const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d");
   const gr = g.createRadialGradient(32, 92, 2, 32, 80, 60);
   gr.addColorStop(0, "rgba(255,250,220,1)"); gr.addColorStop(0.2, "rgba(255,200,90,0.95)"); gr.addColorStop(0.5, "rgba(255,110,30,0.6)"); gr.addColorStop(1, "rgba(120,20,0,0)");

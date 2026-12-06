@@ -836,7 +836,7 @@ function render(alpha: number, dt: number) {
   if (use3d) {
     const md3 = sim?.rift.map ? MAP[sim.rift.map] : undefined;
     v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, mapCanvas!, md3?.theme);
-    v3d!.render({ sx, sy, W, H: H0, pxW: canvas.width, pxH: canvas.height, dpr }, s.players.map((q) => ({
+    v3d!.render({ sx, sy, W, H: H0, pix, pxW: canvas.width, pxH: canvas.height, dpr }, s.players.map((q) => ({
       pid: q.pid, cls: q.cls, x: lerp(q.px, q.x, alpha), y: lerp(q.py, q.y, alpha), fx: q.fx, fy: q.fy, moving: q.moving,
       hidden: q.dead || (q.colossusT ?? 0) > 0, look: (q as any).look, me: q.pid === ME,
     })), dt);

@@ -10,6 +10,6 @@ export interface View3D {
   readonly failed: boolean;
   setMap(tiles: number[], w: number, h: number, ts: number, mapCanvas: HTMLCanvasElement, theme?: { wallFace?: string; wallTop?: string }): void;
   hide(): void;
-  render(view: { sx: number; sy: number; W: number; H: number; pxW: number; pxH: number; dpr: number }, players: View3DPlayer[], dt: number): void;
+  render(view: { sx: number; sy: number; W: number; H: number; pix: number; pxW: number; pxH: number; dpr: number }, players: View3DPlayer[], dt: number): void;
 }
 export function create3D(under: HTMLCanvasElement): View3D | null;
