@@ -43,37 +43,89 @@ function walk(p, st, k = 1) {
 function death(g, st) { if (st.dead) { g.rotation.x = Math.min(Math.PI / 2, (g.rotation.x || 0) + 0.15); } else g.rotation.x = 0; }
 
 // ======================================================================== heroes
-const steel = () => M(0xb8bfd0, { metalness: 0.75, roughness: 0.35 });
-const gold = () => M(0xd9a838, { metalness: 0.8, roughness: 0.3 });
+// Every hero takes a palette P (from the class defaults, the armour skin or dye, and the weapon skin):
+// main (armour or robe), dark, trim, cloth, cape, glow, skin, hair, blade, wood, gem, wstyle, overlay, X (overlay colour).
+const DEF = {
+  ashknight: { main: "#b8bfd0", dark: "#565b74", trim: "#d9a838", cloth: "#c4473a", cape: "#8c2a35", glow: "#ff6a1f", skin: "#d4a37a", hair: "#3e2a1e", blade: "#dfe6f2", wood: "#5a4656", gem: "#ff6a1f", metal: true },
+  gloomstalker: { main: "#5a4030", dark: "#2e2a26", trim: "#c0a060", cloth: "#2f4a3a", cape: "#2f4a3a", glow: "#7dff9a", skin: "#e0b08a", hair: "#2a2420", blade: "#d8d0c0", wood: "#6a4a2a", gem: "#c0a060" },
+  stormcaller: { main: "#2a3a6a", dark: "#22222a", trim: "#c8a050", cloth: "#2a3a6a", cape: "#2a3a6a", glow: "#7ad8ff", skin: "#d8a888", hair: "#d8d0c8", blade: "#c8a050", wood: "#4a3426", gem: "#7ad8ff" },
+  bonewright: { main: "#3a2e40", dark: "#22202a", trim: "#e8dcc0", cloth: "#3a2e40", cape: "#3a2e40", glow: "#7dff9a", skin: "#b89a88", hair: "#2a2420", blade: "#e8dcc0", wood: "#e8dcc0", gem: "#7dff9a" },
+};
+export const heroDefaults = (cls) => DEF[cls] ?? DEF.ashknight;
+const pal = (cls, P) => ({ ...(DEF[cls] ?? DEF.ashknight), ...Object.fromEntries(Object.entries(P ?? {}).filter(([, v]) => v !== undefined && v !== null)) });
+const metalM = (c) => M(c, { metalness: 0.75, roughness: 0.35 });
+const gold = () => metalM("#d9a838");
+const clothM = (c) => M(c, { side: T.DoubleSide });
 
-export function ashknight(cos = {}) {
+/** Head and shoulder extras from an armour skin: spikes, crown, ice, horns, antlers, skulls. */
+function overlay(kind, P, head, top, body, shY, shX) {
+  if (!kind) return;
+  const x = M(P.X ?? P.trim), glow = glowM(P.glow, 2.2), goldM = metalM(P.X ?? "#ffd23f");
+  if (kind === "crown") {
+    mesh(cyl(0.62, 0.66, 0.3, 10), goldM, 0, top, 0, head);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(cone(0.12, 0.45, 4), goldM, Math.cos(a) * 0.6, top + 0.35, Math.sin(a) * 0.6, head); }
+    mesh(sph(0.12, 5), glowM(P.glow, 2.5), 0, top + 0.05, 0.64, head);
+  } else if (kind === "horns" || kind === "antlers") {
+    for (const sd of [-1, 1]) {
+      const hg = grp(head, sd * 0.45, top - 0.1, 0);
+      if (kind === "horns") { for (let i = 0; i < 4; i++) { const c = mesh(cyl(0.18 - i * 0.04, 0.22 - i * 0.04, 0.5, 6), x, sd * (0.15 + i * 0.2), 0.2 + i * 0.32 - (i > 2 ? 0.15 : 0), -0.05 * i, hg); c.rotation.z = -sd * (0.9 - i * 0.35); } }
+      else { limb(hg, [0, 0, 0], [sd * 0.5, 1.2, -0.1], 0.08, x); limb(hg, [sd * 0.3, 0.7, 0], [sd * 0.9, 1.0, 0.15], 0.06, x); limb(hg, [sd * 0.45, 1.1, 0], [sd * 0.4, 1.7, 0], 0.06, x); limb(hg, [sd * 0.5, 1.2, -0.1], [sd * 1.0, 1.6, -0.2], 0.06, x); }
+    }
+  } else if (kind === "spikes") {
+    for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const c = mesh(cone(0.16, 0.9 - i * 0.15, 4), x, sd * (shX - 0.2 + i * 0.3), shY + 0.5, -0.1, body); c.rotation.z = -sd * (0.3 + i * 0.25); }
+    const crest = mesh(cone(0.22, 1.2, 4), glow, 0, top + 0.4, -0.1, head); crest.rotation.x = -0.4;
+  } else if (kind === "ice") {
+    const ice = M(P.X ?? "#9be0ff", { emissive: P.X ?? "#9be0ff", emissiveIntensity: 0.6, roughness: 0.2 });
+    for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const c = mesh(new T.OctahedronGeometry(0.28), ice, sd * (shX - 0.1 + i * 0.25), shY + 0.55 + (i % 2) * 0.2, 0, body); c.scale.set(0.7, 2.2, 0.7); c.rotation.z = -sd * (0.2 + i * 0.3); }
+    for (let i = 0; i < 5; i++) { const a = ((i - 2) / 5) * 1.6; const c = mesh(new T.OctahedronGeometry(0.18), ice, Math.sin(a) * 0.55, top + 0.15 + Math.cos(a) * 0.25, Math.cos(a) * 0.3, head); c.scale.set(0.7, 2.4, 0.7); c.rotation.z = -a * 0.6; }
+  } else if (kind === "skulls") {
+    const bone = M(P.X ?? "#f2ead3");
+    for (const sd of [-1, 1]) { const sk = grp(body, sd * shX, shY + 0.35, 0.05); mesh(sph(0.42, 7), bone, 0, 0, 0, sk); mesh(box(0.4, 0.2, 0.3), bone, 0, -0.3, 0.12, sk); for (const e of [-1, 1]) mesh(sph(0.08, 4), glow, e * 0.15, 0.02, 0.36, sk); }
+  }
+}
+/** A weapon skin's flourish at the weapon's tip: flame, crystal, void, royal gem or a skull. */
+function flourish(P, at, y) {
+  const st = P.wstyle; if (!st) return;
+  const g = grp(at, 0, y, 0);
+  if (st === "flame") for (let i = 0; i < 3; i++) mesh(cone(0.35 - i * 0.08, 1 - i * 0.15, 6), glowM(i ? P.gem : P.blade, 3 - i * 0.5), 0, 0.3 + i * 0.12, 0, g, false);
+  else if (st === "crystal") { const c = mesh(new T.OctahedronGeometry(0.4), M(P.gem, { emissive: P.gem, emissiveIntensity: 1.5, roughness: 0.15 }), 0, 0.4, 0, g, false); c.scale.set(0.7, 1.8, 0.7); }
+  else if (st === "void") { mesh(new T.IcosahedronGeometry(0.35, 0), M("#140c1c", { emissive: P.gem, emissiveIntensity: 0.6 }), 0, 0.3, 0, g, false); mesh(tor(0.55, 0.05, Math.PI * 2), glowM(P.gem, 3), 0, 0.3, 0, g, false); }
+  else if (st === "royal") mesh(new T.OctahedronGeometry(0.28), glowM(P.gem, 2.5), 0, 0.3, 0, g, false);
+  else if (st === "bone") { mesh(sph(0.3, 6), M(P.blade), 0, 0.3, 0, g, false); for (const e of [-1, 1]) mesh(sph(0.07, 4), glowM(P.gem, 3), e * 0.12, 0.32, 0.26, g, false); }
+  return g;
+}
+
+export function ashknight(P0) {
+  const P = pal("ashknight", P0);
   const h = new T.Group();
-  const st = steel(), dark = M(0x565b74, { metalness: 0.6, roughness: 0.45 }), red = M(cos.cloth ?? 0xc4473a), leather = M(0x5a4656), skin = M(0xd4a37a);
+  const st = P.metal === false ? M(P.main) : metalM(P.main), dark = M(P.dark, { metalness: 0.6, roughness: 0.45 }), red = M(P.cloth), leather = M("#5a4656"), skin = M(P.skin), goldM = metalM(P.trim);
   const body = grp(h);
   const legL = leg(body, -0.55, dark, st), legR = leg(body, 0.55, dark, st);
   mesh(cyl(1.05, 0.85, 2.4, 8), st, 0, 3.8, 0, body);
   mesh(box(1.1, 2.4, 0.15), red, 0, 3.1, 0.88, body).rotation.x = -0.08;
-  mesh(cyl(0.95, 0.95, 0.35, 8), leather, 0, 2.75, 0, body); mesh(sph(0.22, 6), gold(), 0, 2.75, 0.95, body);
-  for (const s of [-1, 1]) mesh(sph(0.75, 8), st, s * 1.25, 4.9, 0, body).scale.set(1, 0.7, 1);
+  mesh(cyl(0.95, 0.95, 0.35, 8), leather, 0, 2.75, 0, body); mesh(sph(0.22, 6), goldM, 0, 2.75, 0.95, body);
+  for (const s of [-1, 1]) { mesh(sph(0.75, 8), st, s * 1.25, 4.9, 0, body).scale.set(1, 0.7, 1); mesh(tor(0.72, 0.06, Math.PI), goldM, s * 1.25, 4.9, 0, body).rotation.set(0, s * Math.PI / 2, 0); }
   const head = grp(body, 0, 5.8, 0);
   mesh(sph(0.72, 10), skin, 0, 0, 0.05, head);
-  mesh(box(0.9, 0.35, 0.3), M(0x3e2a1e), 0, -0.45, 0.55, head);
+  mesh(box(0.9, 0.35, 0.3), M(P.hair), 0, -0.45, 0.55, head);
   mesh(G("helm", () => new T.SphereGeometry(0.88, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), st, 0, 0.05, 0, head);
   for (const s of [-1, 1]) mesh(box(0.2, 0.8, 0.8), st, s * 0.78, -0.3, 0, head);
-  mesh(cone(0.35, 1.8, 6), red, 0, 1, -0.4, head).rotation.x = -0.9;
-  for (const s of [-1, 1]) mesh(sph(0.09, 5), M(0x111111), s * 0.28, 0.05, 0.68, head);
+  if (P.overlay !== "spikes" && P.overlay !== "crown") mesh(cone(0.35, 1.8, 6), red, 0, 1, -0.4, head).rotation.x = -0.9;
+  for (const s of [-1, 1]) mesh(sph(0.09, 5), M("#111111"), s * 0.28, 0.05, 0.68, head);
+  overlay(P.overlay, P, head, 0.85, body, 4.9, 1.25);
   const armR = grp(body, 1.35, 4.7, 0); limb(armR, [0, 0, 0], [0.2, -1.9, 0.5], 0.34, st); mesh(sph(0.34, 6), leather, 0.25, -2.1, 0.6, armR);
   const sword = grp(armR, 0.25, -2.1, 0.6);
-  mesh(box(0.22, 4.2, 0.08), M(0xdfe6f2, { metalness: 0.9, roughness: 0.2 }), 0, 2.3, 0, sword);
-  mesh(box(1.2, 0.18, 0.25), gold(), 0, 0.2, 0, sword); mesh(cyl(0.1, 0.1, 0.7, 5), leather, 0, -0.2, 0, sword); mesh(sph(0.17, 6), glowM(0xff6a1f, 2), 0, -0.6, 0, sword);
+  mesh(box(0.22, 4.2, 0.08), P.wstyle ? M(P.blade, { emissive: P.blade, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.25 }) : metalM(P.blade), 0, 2.3, 0, sword);
+  mesh(box(1.2, 0.18, 0.25), goldM, 0, 0.2, 0, sword); mesh(cyl(0.1, 0.1, 0.7, 5), M(P.wood), 0, -0.2, 0, sword); mesh(sph(0.17, 6), glowM(P.gem, 2), 0, -0.6, 0, sword);
+  const tip = grp(sword, 0, 4.4, 0); flourish(P, sword, 4.3);
   sword.rotation.x = 0.35;
   const armL = grp(body, -1.35, 4.7, 0); limb(armL, [0, 0, 0], [-0.2, -1.8, 0.5], 0.34, st);
   const shield = mesh(cyl(1.15, 1.15, 0.22, 12), red, -0.45, -1.7, 0.75, armL); shield.rotation.order = "YXZ"; shield.rotation.set(Math.PI / 2, -0.6, 0.3);
-  mesh(cyl(0.35, 0.35, 0.3, 8), gold(), -0.45, -1.7, 0.75, armL).rotation.set(Math.PI / 2, 0, 0);
-  const cape = mesh(G("cape", () => new T.PlaneGeometry(2.3, 4.2, 2, 6)), M(cos.cape ?? 0x8c2a35, { side: T.DoubleSide }), 0, 3.2, -0.95, body); cape.rotation.x = 0.12;
-  return { g: h, anim(s) {
+  mesh(cyl(0.35, 0.35, 0.3, 8), goldM, -0.45, -1.7, 0.75, armL).rotation.set(Math.PI / 2, 0, 0);
+  const cape = mesh(G("cape", () => new T.PlaneGeometry(2.3, 4.2, 2, 6)), clothM(P.cape), 0, 3.2, -0.95, body); cape.rotation.x = 0.12;
+  const back = grp(body, 0, 4.7, -0.8);
+  return { g: h, body, head, back, tip, anim(s) {
     walk({ body, legL, legR }, s);
-    // a big overhead swing: wind back, then cut down and across
     const a = s.atk ?? 0;
     // a swing: a runs 1 -> 0 over the attack; the sword starts raised and cuts down across
     armR.rotation.x = a > 0 ? -2.4 * a + 0.5 * (1 - a) : s.moving ? -Math.sin(s.t * 10) * 0.4 : -0.2 + Math.sin(s.t * 1.7) * 0.05;
@@ -84,33 +136,35 @@ export function ashknight(cos = {}) {
   } };
 }
 
-export function gloomstalker(cos = {}) {
+export function gloomstalker(P0) {
+  const P = pal("gloomstalker", P0);
   const h = new T.Group();
-  const leather = M(0x5a4030), dark = M(0x2e2a26), cloak = M(cos.cloth ?? 0x2f4a3a, { side: T.DoubleSide }), skin = M(0xe0b08a), wood = M(0x6a4a2a);
+  const leather = M(P.main), dark = M(P.dark), cloak = clothM(P.cloth), skin = M(P.skin), wood = M(P.wood), trim = metalM(P.trim);
   const body = grp(h);
   const legL = leg(body, -0.45, dark, leather), legR = leg(body, 0.45, dark, leather);
   mesh(cyl(0.85, 0.7, 2.3, 8), leather, 0, 3.75, 0, body);
   mesh(cyl(0.8, 0.8, 0.3, 8), dark, 0, 2.7, 0, body);
-  for (let i = 0; i < 3; i++) mesh(box(0.25, 0.25, 0.1), M(0xc0a060, { metalness: 0.6 }), -0.4 + i * 0.4, 2.7, 0.8, body);
+  for (let i = 0; i < 3; i++) mesh(box(0.25, 0.25, 0.1), trim, -0.4 + i * 0.4, 2.7, 0.8, body);
   const strap = mesh(box(0.25, 3, 0.1), dark, 0, 3.8, 0.78, body); strap.rotation.z = 0.6;
-  // quiver
   const qv = mesh(cyl(0.35, 0.3, 2.2, 6), leather, 0.5, 4.2, -0.9, body); qv.rotation.z = -0.4;
-  for (let i = 0; i < 4; i++) mesh(cone(0.08, 0.5, 4), M(0xd8d0c0), 0.9 + i * 0.08, 5.4 + i * 0.05, -0.95 + (i % 2) * 0.12, body);
+  for (let i = 0; i < 4; i++) mesh(cone(0.08, 0.5, 4), M(P.blade), 0.9 + i * 0.08, 5.4 + i * 0.05, -0.95 + (i % 2) * 0.12, body);
   const head = grp(body, 0, 5.55, 0);
   mesh(sph(0.62, 10), skin, 0, 0, 0.05, head);
   const hood = mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloak, 0, 0.08, -0.08, head); hood.rotation.x = -0.25;
   mesh(cone(0.5, 1, 6), cloak, 0, 0.4, -0.75, head).rotation.x = -2.2;
-  mesh(box(0.9, 0.3, 0.2), M(0x2a2420), 0, -0.25, 0.55, head); // face mask
-  for (const s of [-1, 1]) mesh(sph(0.08, 5), M(0x111111), s * 0.24, 0.1, 0.6, head);
+  mesh(box(0.9, 0.3, 0.2), M("#2a2420"), 0, -0.25, 0.55, head);
+  for (const s of [-1, 1]) mesh(sph(0.08, 5), P.overlay ? glowM(P.glow, 2) : M("#111111"), s * 0.24, 0.1, 0.6, head);
   for (const s of [-1, 1]) mesh(box(1.2, 0.35, 1.1), leather, s * 0.95, 4.85, 0, body);
+  overlay(P.overlay, P, head, 0.75, body, 4.85, 0.95);
   const armR = grp(body, 1.1, 4.7, 0); limb(armR, [0, 0, 0], [0.15, -1.9, 0.6], 0.3, leather);
   const armL = grp(body, -1.1, 4.7, 0); limb(armL, [0, 0, 0], [-0.1, -1.6, 1.0], 0.3, leather);
-  // longbow held out front in the left hand
   const bow = grp(armL, -0.1, -1.6, 1.1);
-  mesh(tor(2.1, 0.09, Math.PI * 0.9), wood, 0, 0, 0, bow).rotation.set(0, Math.PI / 2, Math.PI / 2 - Math.PI * 0.45);
-  mesh(cyl(0.02, 0.02, 4.1, 3), M(0xe8e0d0), -0.0, 0, -0.65, bow);
+  mesh(tor(2.1, 0.09, Math.PI * 0.9), P.wstyle ? M(P.wood, { emissive: P.gem, emissiveIntensity: 0.3 }) : wood, 0, 0, 0, bow).rotation.set(0, Math.PI / 2, Math.PI / 2 - Math.PI * 0.45);
+  mesh(cyl(0.02, 0.02, 4.1, 3), P.wstyle ? glowM(P.gem, 2) : M("#e8e0d0"), -0.0, 0, -0.65, bow);
+  const tip = grp(bow, 0, 1.9, 0.1); flourish(P, bow, 1.7);
   const cape = mesh(G("cape2", () => new T.PlaneGeometry(2.0, 3.8, 2, 6)), cloak, 0, 3.4, -0.85, body); cape.rotation.x = 0.1;
-  return { g: h, anim(s) {
+  const back = grp(body, 0, 4.6, -0.7);
+  return { g: h, body, head, back, tip, anim(s) {
     walk({ body, legL, legR }, s);
     const a = s.atk ?? 0;
     armL.rotation.x = a > 0 ? -1.2 : s.moving ? Math.sin(s.t * 10) * 0.3 : -0.3;
@@ -120,29 +174,35 @@ export function gloomstalker(cos = {}) {
   } };
 }
 
-export function stormcaller(cos = {}) {
+export function stormcaller(P0) {
+  const P = pal("stormcaller", P0);
   const h = new T.Group();
-  const robe = M(cos.cloth ?? 0x2a3a6a), trim = M(0xc8a050, { metalness: 0.6, roughness: 0.4 }), skin = M(0xd8a888), wood = M(0x4a3426);
+  const robe = M(P.main), cloth = M(P.cloth), trim = metalM(P.trim), skin = M(P.skin), wood = M(P.wood);
   const body = grp(h);
-  const legL = leg(body, -0.4, M(0x22222a), M(0x3a2a22)), legR = leg(body, 0.4, M(0x22222a), M(0x3a2a22));
+  const legL = leg(body, -0.4, M(P.dark), M("#3a2a22")), legR = leg(body, 0.4, M(P.dark), M("#3a2a22"));
   const skirt = mesh(cyl(0.9, 1.6, 3.2, 10), robe, 0, 1.9, 0, body);
   mesh(cyl(1.62, 1.62, 0.18, 10), trim, 0, 0.35, 0, body);
   mesh(cyl(0.85, 0.95, 2.1, 8), robe, 0, 4.4, 0, body);
   mesh(cyl(0.92, 0.92, 0.3, 8), trim, 0, 3.5, 0, body);
+  mesh(box(0.5, 2.9, 0.1), cloth, 0, 2.2, 1.12, body).rotation.x = -0.2;
   for (const s of [-1, 1]) mesh(sph(0.62, 8), robe, s * 1.05, 5.2, 0, body).scale.set(1, 0.75, 1);
   const head = grp(body, 0, 6.05, 0);
   mesh(sph(0.62, 10), skin, 0, 0, 0.05, head);
-  const beard = mesh(cone(0.45, 1.3, 6), M(0xd8d0c8), 0, -0.75, 0.38, head); beard.rotation.x = Math.PI + 0.25;
-  const hat = mesh(cone(0.85, 2.4, 8), robe, 0, 1.2, -0.1, head); hat.rotation.x = -0.2;
-  mesh(cyl(1.2, 1.2, 0.12, 12), robe, 0, 0.35, 0, head);
-  for (const s of [-1, 1]) mesh(sph(0.08, 5), M(0x111111), s * 0.23, 0.1, 0.6, head);
+  const beard = mesh(cone(0.45, 1.3, 6), M(P.hair), 0, -0.75, 0.38, head); beard.rotation.x = Math.PI + 0.25;
+  const hatless = P.overlay === "crown" || P.overlay === "horns" || P.overlay === "antlers";
+  if (!hatless) { const hat = mesh(cone(0.85, 2.4, 8), robe, 0, 1.2, -0.1, head); hat.rotation.x = -0.2; mesh(cyl(1.2, 1.2, 0.12, 12), robe, 0, 0.35, 0, head); }
+  else mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head).rotation.x = -0.25;
+  for (const s of [-1, 1]) mesh(sph(0.08, 5), M("#111111"), s * 0.23, 0.1, 0.6, head);
+  overlay(P.overlay, P, head, hatless ? 0.7 : 2.2, body, 5.2, 1.05);
   const armR = grp(body, 1.15, 5, 0); limb(armR, [0, 0, 0], [0.25, -1.8, 0.5], 0.32, robe);
   const staff = grp(armR, 0.3, -1.9, 0.6);
   mesh(cyl(0.11, 0.13, 6.4, 6), wood, 0, 1.2, 0, staff);
-  const orb = mesh(sph(0.42, 10), glowM(0x7ad8ff, 3), 0, 4.6, 0, staff);
+  const orb = mesh(P.wstyle === "crystal" ? new T.OctahedronGeometry(0.5) : sph(0.42, 10), glowM(P.gem, 3), 0, 4.6, 0, staff);
   for (let i = 0; i < 3; i++) { const p = mesh(cone(0.1, 0.8, 4), trim, Math.cos(i * 2.1) * 0.35, 4.2, Math.sin(i * 2.1) * 0.35, staff); p.rotation.z = Math.cos(i * 2.1) * 0.4; p.rotation.x = -Math.sin(i * 2.1) * 0.4; }
+  const tip = grp(staff, 0, 4.6, 0); if (P.wstyle && P.wstyle !== "crystal" && P.wstyle !== "royal") flourish(P, staff, 4.9);
   const armL = grp(body, -1.15, 5, 0); limb(armL, [0, 0, 0], [-0.25, -1.8, 0.4], 0.32, robe); mesh(sph(0.3, 6), skin, -0.28, -2.05, 0.45, armL);
-  return { g: h, orb, anim(s) {
+  const back = grp(body, 0, 5, -0.8);
+  return { g: h, body, head, back, tip, orb, anim(s) {
     walk({ body, legL, legR }, s, 0.6);
     skirt.scale.x = 1 + (s.moving ? Math.sin(s.t * 10) * 0.04 : 0);
     const a = s.atk ?? 0;
@@ -153,30 +213,101 @@ export function stormcaller(cos = {}) {
   } };
 }
 
-export function bonewright(cos = {}) {
+export function bonewright(P0) {
+  const P = pal("bonewright", P0);
   const h = new T.Group();
-  const bone = M(0xe8dcc0), robe = M(cos.cloth ?? 0x3a2e40), dark = M(0x22202a), skin = M(0xb89a88), green = glowM(0x7dff9a, 2.5);
+  const bone = M(P.trim), robe = M(P.main), cloth = clothM(P.cloth), dark = M(P.dark), skin = M(P.skin), green = glowM(P.glow, 2.5);
   const body = grp(h);
   const legL = leg(body, -0.45, dark, bone), legR = leg(body, 0.45, dark, bone);
   mesh(cyl(0.95, 1.3, 2.6, 8), robe, 0, 2.2, 0, body);
   mesh(cyl(0.85, 0.9, 2.1, 8), robe, 0, 4.3, 0, body);
-  for (let i = 0; i < 4; i++) mesh(box(1.5 - i * 0.12, 0.14, 0.2), bone, 0, 4.9 - i * 0.35, 0.78, body); // ribcage plate
-  for (const s of [-1, 1]) { mesh(sph(0.7, 8), bone, s * 1.1, 5.15, 0, body).scale.set(1, 0.6, 1); for (let i = 0; i < 3; i++) mesh(cone(0.12, 0.7, 4), bone, s * (1.0 + i * 0.25), 5.6, -0.1, body).rotation.z = -s * 0.5; }
+  for (let i = 0; i < 4; i++) mesh(box(1.5 - i * 0.12, 0.14, 0.2), bone, 0, 4.9 - i * 0.35, 0.78, body);
+  for (const s of [-1, 1]) { mesh(sph(0.7, 8), bone, s * 1.1, 5.15, 0, body).scale.set(1, 0.6, 1); if (P.overlay !== "spikes") for (let i = 0; i < 3; i++) mesh(cone(0.12, 0.7, 4), bone, s * (1.0 + i * 0.25), 5.6, -0.1, body).rotation.z = -s * 0.5; }
   const head = grp(body, 0, 5.95, 0);
   mesh(sph(0.6, 10), skin, 0, 0, 0.05, head);
-  const hood = mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), robe, 0, 0.08, -0.08, head); hood.rotation.x = -0.25;
-  mesh(sph(0.42, 8), bone, 0, 0.55, 0.35, head).scale.set(1, 0.8, 0.9); // skull worn as a mask brow
+  const hood = mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head); hood.rotation.x = -0.25;
+  mesh(sph(0.42, 8), bone, 0, 0.55, 0.35, head).scale.set(1, 0.8, 0.9);
   for (const s of [-1, 1]) mesh(sph(0.09, 5), green, s * 0.22, 0.08, 0.6, head);
+  overlay(P.overlay, P, head, 0.8, body, 5.15, 1.1);
   const armR = grp(body, 1.1, 4.9, 0); limb(armR, [0, 0, 0], [0.25, -1.8, 0.5], 0.3, robe);
   const staff = grp(armR, 0.3, -1.9, 0.6);
-  mesh(cyl(0.1, 0.12, 6, 6), bone, 0, 1.1, 0, staff); mesh(sph(0.5, 8), bone, 0, 4.3, 0, staff); for (const s of [-1, 1]) mesh(sph(0.1, 5), green, s * 0.18, 4.35, 0.42, staff);
+  const sbone = P.wstyle ? M(P.blade, { emissive: P.gem, emissiveIntensity: 0.25 }) : M(P.wood);
+  mesh(cyl(0.1, 0.12, 6, 6), sbone, 0, 1.1, 0, staff); mesh(sph(0.5, 8), sbone, 0, 4.3, 0, staff); for (const s of [-1, 1]) mesh(sph(0.1, 5), glowM(P.gem, 2.5), s * 0.18, 4.35, 0.42, staff);
+  const tip = grp(staff, 0, 4.6, 0); flourish(P, staff, 4.7);
   const armL = grp(body, -1.1, 4.9, 0); limb(armL, [0, 0, 0], [-0.25, -1.8, 0.4], 0.3, robe); mesh(sph(0.28, 6), bone, -0.28, -2.05, 0.45, armL);
-  return { g: h, anim(s) {
+  const back = grp(body, 0, 4.8, -0.8);
+  return { g: h, body, head, back, tip, anim(s) {
     walk({ body, legL, legR }, s, 0.7);
     const a = s.atk ?? 0;
     armR.rotation.x = a > 0 ? -1 - Math.sin(a * Math.PI) * 0.6 : -0.15;
     armL.rotation.x = a > 0 ? -1.5 * Math.sin(a * Math.PI) : s.moving ? Math.sin(s.t * 10) * 0.3 : 0;
     death(h, s);
+  } };
+}
+
+// ======================================================================== wings (cosmetic)
+/** Wings on a hero's back: membrane (bat), feather, flame, shards, crystal. Returns { g, anim(t, moving) }. */
+export function wings(shape, X, x, Uc) {
+  const g = new T.Group(); const sides = [];
+  for (const sd of [-1, 1]) {
+    const w = grp(g, sd * 0.3, 0, 0); sides.push(w);
+    if (shape === "membrane") {
+      const bone = M(x), skin = M(X, { side: T.DoubleSide });
+      const tipsY = [2.2, 1.2, 0.1, -0.9], pts = [[0, 0, 0]];
+      for (let i = 0; i < 4; i++) { const p = [sd * (2.2 + i * 0.5), tipsY[i], -0.4 - i * 0.1]; pts.push(p); limb(w, [0, 0, 0], p, 0.07, bone); }
+      const pos = []; for (let i = 1; i < pts.length - 1; i++) pos.push(...pts[0], ...pts[i], ...pts[i + 1]);
+      pos.push(...pts[0], ...pts[4], sd * 0.6, -1.2, -0.1);
+      const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      mesh(geo, skin, 0, 0, 0, w);
+    } else if (shape === "feather") {
+      const a = M(X, { side: T.DoubleSide }), b = M(x, { side: T.DoubleSide }), tipM = glowM(Uc, 1.2);
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
+        const len = 1.4 + r * 0.6 - i * 0.08, f = mesh(box(0.32, len, 0.05), r === 2 ? b : a, 0, 0, -0.05 * r, w);
+        const ang = -0.2 - i * 0.3; f.position.set(sd * (0.4 + i * 0.42), 1.4 - i * 0.35 - r * 0.15, -0.2 - r * 0.05); f.rotation.z = sd * (Math.PI / 2 + ang); f.translateY(len / 2);
+        if (r === 2 && i < 3 && Uc) mesh(box(0.34, 0.25, 0.06), tipM, 0, len / 2 - 0.1, 0, f, false);
+      }
+    } else if (shape === "flame") {
+      for (let i = 0; i < 6; i++) { const c = mesh(cone(0.4 - i * 0.03, 2.4 - i * 0.2, 5), glowM(i % 2 ? X : Uc ?? x, 2.2), sd * (0.6 + i * 0.4), 1.4 - i * 0.35, -0.3, w, false); c.rotation.z = -sd * (0.9 + i * 0.25); c.userData.f = i; }
+    } else if (shape === "shards" || shape === "crystal") {
+      const m = shape === "crystal" ? M(X, { emissive: x, emissiveIntensity: 0.6, roughness: 0.15 }) : M(X, { emissive: Uc ?? X, emissiveIntensity: 0.4 });
+      for (let i = 0; i < 6; i++) { const c = mesh(new T.OctahedronGeometry(0.35), m, sd * (0.6 + i * 0.4), 1.5 - i * 0.3, -0.3 - (shape === "shards" ? i * 0.1 : 0), w, false); c.scale.set(0.6, 2.4 - i * 0.2, 0.6); c.rotation.z = -sd * (0.8 + i * 0.25); c.userData.f = i; }
+    }
+  }
+  return { g, anim(t, moving) {
+    const flap = shape === "flame" || shape === "shards" ? 0.15 : moving ? 0.45 : 0.18;
+    sides.forEach((w, i) => { const sd = i ? 1 : -1; w.rotation.y = sd * (-0.35 + Math.sin(t * (moving ? 7 : 2.2)) * flap); });
+    if (shape === "flame" || shape === "shards") for (const w of sides) for (const c of w.children) if (c.userData.f !== undefined) c.position.y += Math.sin(t * 9 + c.userData.f) * 0.006;
+  } };
+}
+
+// ======================================================================== pets (cosmetic)
+/** A pet: bat, slime or fox, in a pet skin's colours (a, b, eye) with an extra (crown, horns, icecrown, eyes). */
+export function pet(kind, a = "#5a3f73", b = "#2b1f3a", eye = "#ffd23f", extra) {
+  const g = new T.Group(), A = M(a), B = M(b), E = glowM(eye, 2.5), body = grp(g);
+  let headY = 1.2, parts = {};
+  if (kind === "bat") {
+    mesh(sph(0.55, 7), A, 0, 0, 0, body); for (const s of [-1, 1]) { mesh(cone(0.15, 0.45, 4), B, s * 0.25, 0.55, 0, body); mesh(sph(0.08, 4), E, s * 0.18, 0.1, 0.48, body); }
+    parts.w = [-1, 1].map((s) => { const w = grp(body, s * 0.4, 0, 0); mesh(G("petwing", () => new T.CircleGeometry(0.9, 3)), M(b, { side: T.DoubleSide }), s * 0.7, 0, 0, w).rotation.x = Math.PI / 2; return w; });
+    headY = 0.6;
+  } else if (kind === "slime") {
+    parts.blob = mesh(sph(0.8, 8), M(a, { roughness: 0.3, transparent: true, opacity: 0.85 }), 0, 0.6, 0, body); parts.blob.scale.set(1, 0.75, 1);
+    for (const s of [-1, 1]) mesh(sph(0.1, 4), E, s * 0.25, 0.75, 0.65, body);
+    headY = 1.2;
+  } else {
+    mesh(cap(0.35, 0.9, 6), A, 0, 0.7, 0, body).rotation.x = Math.PI / 2;
+    const head = grp(body, 0, 1.0, 0.65); mesh(sph(0.36, 7), A, 0, 0, 0, head); mesh(cone(0.18, 0.5, 5), A, 0, -0.08, 0.38, head).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { mesh(cone(0.12, 0.35, 4), B, s * 0.2, 0.35, -0.05, head); mesh(sph(0.06, 4), E, s * 0.15, 0.08, 0.3, head); }
+    parts.tail = mesh(cone(0.22, 1, 5), B, 0, 0.9, -0.85, body); parts.tail.rotation.x = -2;
+    parts.legs = [[-0.2, 0.3], [0.2, 0.3], [-0.2, -0.3], [0.2, -0.3]].map(([x, z]) => limb(body, [x, 0.6, z], [x, 0, z], 0.08, B));
+    headY = 1.4;
+  }
+  if (extra === "crown") { const gm = metalM("#ffd23f"); mesh(cyl(0.22, 0.25, 0.15, 8), gm, 0, headY, kind === "fox" ? 0.65 : 0, body); }
+  else if (extra === "horns") for (const s of [-1, 1]) mesh(cone(0.08, 0.4, 4), B, s * 0.22, headY, kind === "fox" ? 0.6 : 0, body).rotation.z = -s * 0.4;
+  else if (extra === "icecrown") for (let i = 0; i < 3; i++) mesh(new T.OctahedronGeometry(0.1), glowM("#bfe8ff", 1.5), (i - 1) * 0.15, headY + 0.05, kind === "fox" ? 0.65 : 0, body).scale.set(0.6, 2, 0.6);
+  return { g, anim(s) {
+    if (kind === "bat") { body.position.y = 3 + Math.sin(s.t * 5) * 0.3; parts.w.forEach((w, i) => (w.rotation.z = (i ? -1 : 1) * Math.sin(s.t * 18) * 0.7)); }
+    else if (kind === "slime") { const k = s.moving ? Math.abs(Math.sin(s.t * 8)) : 0.3 + 0.1 * Math.sin(s.t * 3); parts.blob.scale.set(1 + 0.15 * (1 - k), 0.65 + 0.25 * k, 1 + 0.15 * (1 - k)); body.position.y = s.moving ? k * 0.4 : 0; }
+    else { parts.tail.rotation.y = Math.sin(s.t * 6) * 0.4; parts.legs.forEach((l, i) => (l.rotation.x = s.moving ? Math.sin(s.t * 14 + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * 0.5 : 0)); body.position.y = s.moving ? Math.abs(Math.sin(s.t * 14)) * 0.1 : 0; }
   } };
 }
 export const HEROES = { ashknight, gloomstalker, stormcaller, bonewright };

@@ -2,7 +2,7 @@
 import { isAbyssal, runeLevel, chiselsForRun, nextTrial, talentPoints, talentSpent, paragonSpent, trialPassed, trialTarget, coresForRun, trophiesForRun, dustForRun, SHOP, aetherForFeats, aetherForRun, GEM, RunTally, bumpLife, SEASON_JOURNEY, chapterKey, newChapters, lifeStats, newFeats, rewardName, CLASSES, ENEMIES, HIDEOUT, guardianDef, paragonXp, HideoutSpot, MAP, MODIFIER, RIFT, hideoutTheme, hideoutPreset, encodeHideout, decodeHideout, ownsKey, tierJump, VFX, VfxStyle, Rarity, SET, SKILL, xpForLevel } from "../sim/data";
 import { drawHeroCos, drawPetCos, Emit } from "./cosdraw";
 import { InvCmd, Item, applyInvCmd, noteFinds, rerollCost } from "../sim/items";
-import { DT, Enemy, Loot, Projectile, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
+import { DT, Enemy, Loot, Projectile, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, refreshAll, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
 import { sfx, setMuted, unlockAudio } from "./audio";
 import { Input, KEY_LABELS } from "./input";
 import { Profile, char, isoWeek, seasonStats, loadProfile, saveProfile, setLocalSaves, setOnSaved, setupFor, syncFromSim, weeklySeed } from "./profile";
@@ -18,6 +18,7 @@ import { UI, fmtTime, modsLine, GearSub, SkillSub, HubHandlers } from "./ui";
 import { Online, onlineAvailable, signIn, signOut } from "./net";
 import { Direct } from "./direct";
 import { create3D } from "./three/world3d.js";
+import { heroLook3D, petLook3D } from "./three/look3d";
 
 declare const OFFLINE_TEST: boolean;
 let ME = 0;
@@ -35,6 +36,12 @@ const bank = buildSprites();
 const input = new Input(canvas);
 /** Test build: heroes and the floor drawn in 3D under the 2D canvas (settings: "3D heroes"). */
 const v3d = create3D(canvas);
+// camera zoom for the 3D view: mouse wheel, or - / + in Settings; kept per device
+const ZOOM_KEY = "riftbound.zoom";
+function setZoom(z: number) { if (!v3d) return; v3d.zoom = Math.max(0.6, Math.min(1.8, z)); try { localStorage.setItem(ZOOM_KEY, v3d.zoom.toFixed(2)); } catch {} }
+if (v3d) { v3d.zoom = +(localStorage.getItem(ZOOM_KEY) ?? 1) || 1; }
+canvas.addEventListener("wheel", (e) => { if (!on3d) return; e.preventDefault(); setZoom(v3d!.zoom * Math.pow(1.1, Math.sign(e.deltaY))); }, { passive: false });
+addEventListener("rift-zoom", (e) => setZoom((v3d?.zoom ?? 1) * Math.pow(1.15, (e as CustomEvent).detail)));
 /** ground squash (1 = plain 2D; the 3D layer draws the whole world itself) */
 const sq = 1;
 /** this frame's world is drawn by the 3D layer (screen <-> world goes through its camera) */
@@ -626,6 +633,14 @@ const SKILL_COLOR = (tags: string[]) => (tags.includes("cold") && !tags.includes
 
 function handleEvent(e: SimEvent) {
   const mine = (pid: number) => pid === ME;
+  if (on3d && v3d) {
+    // the 3D layer makes its own effects from the same events
+    const a = e as any, sk = a.skill ? SKILL[a.skill] : undefined;
+    const pl = a.pid !== undefined && sim ? sim.players.find((q) => q.pid === a.pid) : undefined;
+    v3d.event({ ...a, fx0: a.fx, fy0: a.fy, fx: fxOf(a.pid, a.skill), kind: e.type === "cast" ? sk?.kind : a.kind,
+      col: sk ? SKILL_COLOR(pl?.sk[sk.id]?.tags ?? sk.tags) : undefined, blood: BLOOD[a.kind],
+      mine: e.type === "drop" ? a.owner === ME : undefined, color: e.type === "drop" ? RARITY_COLOR[a.rarity as Rarity] : undefined });
+  }
   switch (e.type) {
     case "hit": {
       if (nums.length < 70 && (mine(e.pid) || e.crit)) nums.push({ x: e.x + (Math.random() * 6 - 3), y: e.y, text: String(e.amount), color: e.burn ? "#ff9a3c" : e.crit ? "#ffe14a" : "#ffffff", size: e.crit ? 1.5 : e.burn ? 0.8 : 1, t: 0, vx: (Math.random() - 0.5) * 20 });
@@ -846,7 +861,11 @@ function render(alpha: number, dt: number) {
       lootColor: (l: Loot) => (l.item.quality === "primal" ? "#ff3b3b" : (l.item.set && SET[l.item.set]?.color) || RARITY_COLOR[l.item.rarity]),
       enemyDef: (k: string) => ENEMIES[k as keyof typeof ENEMIES],
       interval: (q: Player) => { for (const id of q.skills) { const iv = q.sk[id]?.p.interval; if (iv) return iv; } return 0; },
-      shotFx: (pr: Projectile) => fxOf(pr.pid, pr.skill)?.main,
+      style: (pid: number, skill: string) => fxOf(pid, skill),
+      look: (q: Player) => { const gl = gearLook(q); return heroLook3D(q.cls, gl.set && profile.settings.setLooks !== false ? { ...(q.cos ?? {}), dye: "set:" + gl.set } : q.cos); },
+      gear: (q: Player) => gearLook(q),
+      pet: (q: Player) => { const pt = pets.get(q.pid); return pt && q.pet && q.pet !== "none" ? { x: pt.x, y: pt.y, look: petLook3D(q.pet, q.cos?.petSkin) } : null; },
+      aura: (q: Player) => (q.aura ? AURA[q.aura] : undefined),
       auraColor: (q: Player) => (q.aura ? AURA[q.aura]?.color : undefined),
     });
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
@@ -1909,4 +1928,4 @@ else {
   (window as any).__applyPendingRemote = () => { if (pendingRemote) { const p = pendingRemote; pendingRemote = null; useRemote(p); } };
 }
 requestAnimationFrame(frame);
-(window as any).__rift = { get sim() { return sim; }, startRun, get profile() { return profile; }, endRun, MODIFIER, get coop() { return coop; }, get online() { return online; }, stateHash };
+(window as any).__rift = { get sim() { return sim; }, startRun, refreshAll, get v3d() { return v3d; }, get profile() { return profile; }, endRun, MODIFIER, get coop() { return coop; }, get online() { return online; }, stateHash };
