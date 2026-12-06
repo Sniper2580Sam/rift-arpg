@@ -10,6 +10,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { dressedHero, lookKey } from "./dress3d.js";
 import { M, mesh, box, cyl, cone, sph, HEROES, ENEMY_MODELS, ENEMY_SCALE, raven, construct, imp, wings, pet } from "./models.js";
 import { createVfx } from "./vfx.js";
+import { buildHideout } from "./hideout3d.js";
 
 /** world units per game pixel (a 16px tile is 4 units, a hero ~6.5 units tall) */
 export const U = 0.25;
@@ -62,8 +63,8 @@ export function create3D(under) {
       gl_FragColor.a *= mix(1.0, 0.15, inFront * smoothstep(1.0, 0.6, length(d)));`);
   };
 
-  function setMap(tiles, w, h, ts, theme) {
-    const k = `${w}x${h}:${tiles.length}:${tiles.reduce((a, v, i) => (v ? a + i : a), 0)}:${theme?.floor?.[0]}`;
+  function setMap(tiles, w, h, ts, theme, open = false, clean = false) {
+    const k = `${w}x${h}:${tiles.length}:${tiles.reduce((a, v, i) => (v ? a + i : a), 0)}:${theme?.floor?.[0]}:${open}:${clean}`;
     tilesRef = tiles; mapW = w; mapH = h; mapTs = ts;
     if (k === mapKey) return; mapKey = k;
     map.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
@@ -74,11 +75,12 @@ export function create3D(under) {
     const base = hex(theme?.floor?.[0], 0x3a3044).lerp(new T.Color(0x5e4656), 0.6).multiplyScalar(1.25);
     const wallC = hex(theme?.wallFace, 0x4a3b5a).lerp(new T.Color(0x5a4a66), 0.4).multiplyScalar(1.2);
     // a dark ground plane under everything (shows in gaps and beyond the walls)
-    const ground = new T.Mesh(new T.PlaneGeometry(w * S + 200, h * S + 200), M(0x07060b));
-    ground.rotation.x = -Math.PI / 2; ground.position.set((w * S) / 2, -0.05, (h * S) / 2); ground.receiveShadow = true; map.add(ground);
+    const ground = new T.Mesh(new T.PlaneGeometry(w * S + 200, h * S + 200), M(open ? hex(theme?.void, 0x07060b) : 0x07060b));
+    ground.rotation.x = -Math.PI / 2; ground.position.set((w * S) / 2, -0.05, (h * S) / 2); ground.receiveShadow = true; if (!open) map.add(ground);
     const floor = [], edge = [], rock = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (at(x, y) !== 1) { floor.push([x, y]); continue; }
+      if (open) continue; // open-air rooms have no walls: the void shows the sky or lava sea
       let near = false; for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x + dx, y + dy) !== 1) { near = true; break; }
       (near ? edge : rock).push([x, y]);
     }
@@ -114,7 +116,7 @@ export function create3D(under) {
     const taken = [];
     const iron = M(0x2a2228, { metalness: 0.6, roughness: 0.5 }), coal = M(0x111111, { emissive: 0xff4a10, emissiveIntensity: 1.6 });
     for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) {
-      if (at(x, y) !== 0 || at(x, y - 1) !== 1 || at(x - 1, y) !== 0 || at(x + 1, y) !== 0 || rnd() > 0.5) continue;
+      if (clean || at(x, y) !== 0 || at(x, y - 1) !== 1 || at(x - 1, y) !== 0 || at(x + 1, y) !== 0 || rnd() > 0.5) continue;
       const px = x * S + half, pz = y * S + S * 0.35;
       if (taken.some(([a, b]) => Math.hypot(a - px, b - pz) < S * 5)) continue;
       taken.push([px, pz]);
@@ -127,7 +129,7 @@ export function create3D(under) {
       fires.push({ flame, x: px, z: pz, ph: rnd() * 9 });
     }
     const bone = M(0xe8dcc0), rub = M(0x3a3440);
-    for (const [x, y] of floor) {
+    for (const [x, y] of clean ? [] : floor) {
       const r = rnd();
       if (r < 0.025) { // a bone pile
         const g = new T.Group(); g.position.set(x * S + half, 0, y * S + half); g.rotation.y = rnd() * 6; map.add(g);
@@ -138,6 +140,21 @@ export function create3D(under) {
       }
     }
   }
+
+  // ------------------------------------------------------------------ hideout set dressing
+  let hide = null, hideKey = "";
+  const hideFire = Array.from({ length: 5 }, () => { const L = new T.PointLight(0xff8a3a, 0, 30, 1.7); scene.add(L); return L; });
+  const hideGlow = Array.from({ length: 4 }, () => { const L = new T.PointLight(0xffffff, 0, 24, 1.6); scene.add(L); return L; });
+  function setHideout(spec) {
+    const key = JSON.stringify([spec.theme.id, spec.spots.map((p) => [p.id, p.x | 0, p.y | 0]), spec.decor.map((d) => [d.id, d.x, d.y])]);
+    if (key === hideKey) return; hideKey = key;
+    if (hide) { scene.remove(hide.group); hide = null; }
+    hide = buildHideout({ theme: spec.theme, spots: spec.spots, decor: spec.decor }, U, tilesRef, mapW, mapH, mapTs, fireMats);
+    scene.add(hide.group);
+    if (hide.sky !== null) scene.background.setHex(hide.sky); else scene.background.setHex(0x0a0712);
+    scene.fog.color.copy(scene.background);
+  }
+  function clearHideout() { if (hide) { scene.remove(hide.group); hide = null; hideKey = ""; scene.background.setHex(0x0a0712); scene.fog.color.setHex(0x0a0712); fireLights.forEach((L) => (L.intensity = 0)); hideFire.forEach((L) => (L.intensity = 0)); hideGlow.forEach((L) => (L.intensity = 0)); } }
 
   // ------------------------------------------------------------------ actors (heroes, enemies, summons)
   const actors = new Map(); // key -> { m: model, g, seen, dying, kind }
@@ -248,7 +265,7 @@ export function create3D(under) {
     zoom: 1,
     get ready() { return true; },
     get failed() { return false; },
-    setMap,
+    setMap, setHideout, clearHideout,
     hide() { canvas.style.display = "none"; },
     /** a sim event, with fx (premium style), col (skill colour), kind (skill kind), blood (kill colours) added */
     event(e) { vfx.event(e); },
@@ -302,6 +319,22 @@ export function create3D(under) {
       fireLights.forEach((Lt, i) => { const f = near[i]; if (!f || f.d > dist * 1.3) { Lt.intensity = 0; return; } Lt.position.set(f.x, 6, f.z + 1.5); Lt.intensity = 90 + Math.sin(time * 11 + f.ph) * 12 + Math.random() * 8; });
 
       { const mp = s.players.find((q) => q.pid === o.me); if (mp) fadeAt.value.set(mp.x * U, 0, mp.y * U); }
+      if (hide) {
+        hide.update(time);
+        // the nearest hideout fires and glows get the real lights
+        const byD = (arr) => arr.slice().sort((a, b) => Math.hypot(a.x - camTarget.x, a.z - camTarget.z) - Math.hypot(b.x - camTarget.x, b.z - camTarget.z));
+        const fs = byD(hide.fires); hideFire.forEach((Lt, i) => { const f = fs[i]; if (!f) { Lt.intensity = 0; return; } Lt.position.set(f.x, f.y, f.z + 1); Lt.intensity = 90 + Math.sin(time * 11 + i) * 12; });
+        const gs = byD(hide.lights); hideGlow.forEach((Lt, i) => { const f = gs[i]; if (!f) { Lt.intensity = 0; return; } Lt.position.set(f.x, f.y, f.z + 1); Lt.color.set(f.c); Lt.intensity = 30; });
+        // sparks from cauldrons, fountains, candles
+        for (const e of hide.emitters) if (rand() < e.rate) vfx.emit("spark", e.p.x + (rand() - 0.5) * 0.6, e.p.y, e.p.z + (rand() - 0.5) * 0.6, (rand() - 0.5), e.up, (rand() - 0.5), 0.8, e.c, { grav: e.grav ?? 0 });
+        if (o.motes) for (let i = 0; i < 2; i++) vfx.emit("spark", camTarget.x + (rand() - 0.5) * dist * 1.6, 1 + rand() * 9, camTarget.z + (rand() - 0.5) * dist * 1.2, (rand() - 0.5) * 0.8, 0.4, (rand() - 0.5) * 0.8, 2.5, o.motes[(rand() * o.motes.length) | 0], { k: 0.9 });
+        if (o.showcase) {
+          const sc = o.showcase, lk = sc.look, make = HEROES[sc.player.cls] ?? HEROES.ashknight;
+          const a = actor(`show:${lk.key}`, () => { const m = make(lk.P); if (lk.wings && m.back) { const w = wings(lk.wings.shape, lk.wings.X, lk.wings.x, lk.wings.U); m.back.add(w.g); m.wingAnim = w.anim; } return m; });
+          a.g.position.set(sc.x * U, 0.9, sc.y * U); a.g.rotation.y = 0.4 + Math.sin(time * 0.4) * 0.5; a.g.scale.setScalar(1);
+          a.m.anim({ t: time, moving: false, atk: 0, wind: 0 }); if (a.m.wingAnim) a.m.wingAnim(time, false);
+        }
+      }
       for (const a of actors.values()) a.seen = false;
       fxLightN = 0;
       const vis = (x, y, m = 60) => Math.abs(x * U - camTarget.x) < dist * 1.2 + m * U && Math.abs(y * U - camTarget.z) < dist * 1.2 + m * U;
@@ -357,7 +390,7 @@ export function create3D(under) {
         a.g.rotation.x = 0; a.g.rotation.z = p.dead ? Math.PI / 2 : 0; a.g.position.y = p.dead ? 0.6 : 0;
         const blink = p.invuln > 0 && p.dashT <= 0 && Math.floor(time * 15) % 2 === 0;
         a.g.visible = !blink;
-        a.light.position.set(x * U, 7, y * U + 2); a.light.intensity = p.dead ? 0 : p.pid === o.me ? 28 : 16;
+        a.light.position.set(x * U, 7, y * U + 2); a.light.intensity = p.dead ? 0 : p.pid === o.me ? 18 : 11;
         if (p.aura) a.light.color.set(o.auraColor?.(p) ?? 0xffd8a8); else a.light.color.set(0xffd8a8);
         // a self-buff (aura) changes the hero while it runs
         const au = p.aura && !p.dead ? o.aura?.(p) : undefined;

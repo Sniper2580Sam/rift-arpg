@@ -6,7 +6,9 @@ export interface View3D {
   zoom: number;
   readonly ready: boolean;
   readonly failed: boolean;
-  setMap(tiles: ArrayLike<number>, w: number, h: number, ts: number, theme?: { floor?: string[]; wallFace?: string }): void;
+  setMap(tiles: ArrayLike<number>, w: number, h: number, ts: number, theme?: Record<string, any>, open?: boolean, clean?: boolean): void;
+  setHideout(spec: { theme: any; spots: any[]; decor: any[] }): void;
+  clearHideout(): void;
   hide(): void;
   /** screen point (CSS px) to game px on the floor */
   toWorld(x: number, y: number): [number, number];
