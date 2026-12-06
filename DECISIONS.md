@@ -337,3 +337,35 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 ## 2026-11-25: Redeem codes (Samuel)
 - Shop → Redeem code adds Aether once per account. Codes live in data/shop.json as hashes only. First code: 100,000 Aether for Samuel (given to him in chat, not stored in the repo).
 - Theme visits were refused on hosted builds even when alone (co-op being available counted as being in a room). Fixed.
+
+## 2026-12-05: Painted graphics, slice 1 (Samuel: "proper graphics", all still drawn in code)
+- **Renderer:** the world is now drawn straight onto the screen canvas at full device resolution (scaled by `pix`), not into a low-res buffer that gets upscaled. The camera snaps to device pixels, so painted art scrolls smoothly. Enemies and maps are still pixel art until their slices land.
+- **Paint helpers** (`src/client/paint/paint.ts`): lit gradient fills with soft coloured outlines (`poly`, `blob`, `capsule`, `ellipse`, `stroke`), cached soft shadows and additive glows, and `flat(color, f)` for hit flashes and silhouettes. Light comes from the top left.
+- **Lighting** (`paint/light.ts`): a low-res darkness layer (1 px per 3 world units) with soft holes for heroes, fire, projectiles and loot beams, plus coloured glows. Rifts are darker than the hideout; the Gloom modifier darkens more.
+- **Particles** are soft glowing motes (bright colours) or soft discs (smoke), glow capped at 260 per frame for phones.
+- **Painted heroes** replace the pixel heroes in the rift, hideout showcase and Looks preview. All armour, dye, set-colour, cape, wing, weapon and adornment cosmetics map onto them.
+- **Hero part API** (`paint/hero.ts`, for the character builder and later gear art):
+  - `HeroLook` = class + palette + one part id per slot + cosmetic extras + optional `body: HeroBody`.
+  - Slots: wings, cape, back, hairBack, legs, torso, arms, head, face, beard, hair, headgear, adorn, weapon. `registerHeroPart(slot, id, draw)` adds or replaces a part; `heroParts(slot)` lists ids.
+  - Layer order facing the camera: wings, cape, back, **hair back, arm (far), legs + torso, head, face, beard, hair front**, headgear, adornment, arm (near), weapon. Facing away it reverses so the back, cape and wings are on top.
+  - Parts read joints from the `Rig` (hip, chest, head, shoulders, hands, feet, facing, walk phase); build widens the legs and torso and shoulders, height scales the whole hero (`BUILD`, `HEIGHT`).
+  - `paint/body.ts` draws every option in `data/appearance.json` (6 head shapes, 8 face presets, two eye colours with glow, 6 brows, 12 hair styles with back and front layers, 8 beards, 10 marks). The builder maps its `Look` to a `HeroBody` (ids plus resolved colours) and sets `look.body`; with no body, each class uses its own default (same as the builder's class defaults).
+  - `heroLook(cls, cos)` in `cosdraw.ts` builds a HeroLook from cosmetics; `drawHeroCos` draws it and returns `{ h }`.
+- Helmets are open-faced and hoods show the face, so the builder's faces stay visible.
+- Size: +30 KB for the offline file.
+- **Next slices:** maps and walls, enemies and bosses, skill VFX, UI chrome and item icons, hideout, pets and the Colossus.
+
+## 3D world, low-poly look (test build, 2026-12-06)
+- Samuel tried realistic MakeHuman heroes in the game (first over the 2D map, then in a stone crypt) and chose to go back to the style of the first 3D look test: flat-shaded, code-built low-poly models. The realistic hero prototype is shelved (it stays in project files under shots/3d/mh/); its modules and the baked MakeHuman assets left the game build (about 1.4 MB instead of 4 MB).
+- `src/client/three/models.js`: every model as primitives (box, capsule, sphere, cylinder, cone), one shared flat material per colour. Builders return `{ g, anim(st) }` with st = { t, moving, speed, atk (1 to 0 through an attack), wind (0 to 1 windup) }. 4 heroes, 10 enemy kinds (pylon falls back to a crystal in world3d.js), raven, imp, constructs.
+- `src/client/three/world3d.js` draws the whole world: instanced flagstones and wall courses from the tiles (walls with floor to the north stay one course high so they never hide a room; other walls fade near your hero), black rock caps, braziers with 5 shared real lights, bone piles, cold moonlight with soft shadows, exp fog, ACES and bloom. Heroes, enemies, summons, projectiles, telegraphs, hazards, zones, loot (gem plus beam), swing arcs, rings, lightning and the game's own particles are all 3D. Game px map to world units by U = 0.25 (x to x, y to z).
+- Camera: fixed 3/4 angle (offset 0, 40, 33), FOV 40, about 24 units of floor across the screen's short side. It follows the 2D camera's smoothed target, so input, aim and the sim are unchanged; `toWorld` raycasts through the 3D camera.
+- The 2D canvas only draws the vignette, HUD and text when 3D is on. World text (damage numbers, loot names, elite names) and life bars are placed with `v3d.project()`.
+- Still 2D: the hideout, pets, dash afterimages and gear marks. Settings toggle "3D heroes (test)" switches the whole 2D renderer back.
+
+## Low-poly rebuild, round 2 (skills, cosmetics, hideout, zoom; 2026-12-06)
+- Camera zoom: mouse wheel, or Closer/Wider in Settings; saved per device (`riftbound.zoom`). PC starts wider (32 units across the short side) than touch screens (24).
+- `three/vfx.js`: 3D effects spawned from sim events (`v3d.event`, forwarded from `handleEvent`): blade trails, novas, shocks, pillars, fireballs, lightning, bone spikes, debris, sparks/glows/smoke. `world3d.js` adds a model per skill projectile, hazard visuals per skill (fire pillar, storm cloud, hex rain, ice), self-buff auras, burn/slow/shield marks on enemies, and premium effect-style trails (`o.style`).
+- Cosmetics: `three/look3d.ts` turns CosChoice into a palette P for the hero builders in models.js (armour skins restyle everything, dyes recolour cloth, weapon skins add a tip flourish and glow, overlays: crown/horns/antlers/spikes/ice/skulls), wings (`wings()`), armour auras, legendary gear marks, and pets (`pet()`).
+- Hideout: `three/hideout3d.js` builds the 14 stations, 7 portals, 26 decorations and each theme's dressing (carpet and pillars, rune circle and floating crystals, lava sea, cloud sea, rugs and chandeliers) from the same spots and decor the sim uses. The Showcase shows the owner's hero on a plinth. Labels stay 2D via `labels` with a height.
+- The character creator is being rebuilt on the low-poly heroes by the character builder thread; it adds its own file and hooks into the hero builders (palette argument P, optional look).

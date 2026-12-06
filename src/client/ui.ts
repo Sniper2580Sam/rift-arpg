@@ -733,7 +733,7 @@ export class UI {
       }).join("")}</div>
       <div class="dim small">${esc(String((COSMETICS[kind].find((c) => c.id === worn) as any)?.desc ?? ""))}</div></div>`;
     };
-    return `<div class="look-prev"><canvas id="lookPrev" width="64" height="40"></canvas><div class="dim small">Cosmetics only change how you look. Colours are free, ◆ styles are earned by playing, ★ styles come from the Shop (free in this test build).</div></div>
+    return `<div class="look-prev"><canvas id="lookPrev" width="384" height="240"></canvas><div class="dim small">Cosmetics only change how you look. Colours are free, ◆ styles are earned by playing, ★ styles come from the Shop (free in this test build).</div></div>
       ${group("dye", "Colour", (cur.armor && cur.armor !== "default") ? "shows with the base armour" : "")}${this.setLooksHtml(p)}${group("armor", "Armour", "")}${group("wings", "Wings", "")}${group("weapon", "Weapon", "")}${group("petSkin", "Pet skin", p.pet === "none" ? "pick a pet in Settings to see it" : "")}${this.fxGroup(p)}`;
   }
   /** Set looks: wear a set's colours for free once your collection has every piece of it. */
@@ -809,7 +809,7 @@ export class UI {
     };
     const tried = Object.keys(this.tryOn).length + (this.fxTry ? 1 : 0) + (this.decorTry ? 1 : 0);
     const fxName = this.fxTry ? (() => { const [a, b] = this.fxTry.split(":"); return `${VFX.styles[b]?.name ?? b} ${SKILL[a]?.name ?? a}`; })() : "";
-    return `<div class="shop-top"><div class="look-prev"><canvas id="lookPrev" width="64" height="40"></canvas><div><b class="aether">${SHOP.symbol} ${bal.toLocaleString("en-US")} ${SHOP.currency}</b>
+    return `<div class="shop-top"><div class="look-prev"><canvas id="lookPrev" width="384" height="240"></canvas><div><b class="aether">${SHOP.symbol} ${bal.toLocaleString("en-US")} ${SHOP.currency}</b>
         <div class="dim small">${fxName ? `Playing ${esc(fxName)}.` : tried ? "Previewing on your hero." : "Tap Preview to try a look, effect or decoration, or Visit to walk around a theme."}</div>${tried ? `<button data-try-clear>Stop preview</button>` : ""}</div></div></div>
       <div class="dim small">${SHOP.currency} buys looks only, never power. Earn it from feats, the season journey, timed tier ${SHOP.earn.riftFromTier}+ rifts, the Seraph and Endless wave ${SHOP.earn.endlessFromWave}+.</div>
       <div class="opts redeem"><input id="redeem-code" placeholder="Redeem code" maxlength="30" autocapitalize="characters" autocomplete="off"><button id="redeem">Redeem</button></div>
@@ -878,7 +878,8 @@ export class UI {
     const frame = () => {
       if (!cv.isConnected) return;
       const now = performance.now(), t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
-      g.clearRect(0, 0, cv.width, cv.height);
+      // drawn in 64x40 preview units at 6x, so painted heroes stay sharp
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / 64, 0, 0, cv.width / 64, 0, 0); g.imageSmoothingEnabled = false;
       if (fxSt) { // skill effect preview: the hero faces a dummy and casts on a loop
         const sk = (t % 1.4) < 0.3 ? 1 - (t % 1.4) / 0.3 : 0;
         drawHeroCos(g, this.bank, { pid: 0, cls, cos, fx: 1, fy: 0.2, moving: false, walk: 0, swingK: sk }, 14, 36, t, emit);
@@ -937,7 +938,7 @@ export class UI {
         ${this.rulesHtml(p)}</div>
       <div class="setting"><b>Pet</b><div class="dim small">Cosmetic. Any pet picks up your loot in a radius (bigger from level 15).</div>
         <div class="opts">${PETS.map((pt) => `<button class="${p.pet === pt.id ? "on" : ""}" data-pet="${pt.id}">${esc(pt.name)}</button>`).join("")}</div></div>
-      <div class="setting"><b>Sound</b> <button data-toggle="mute">${p.settings.mute ? "Off" : "On"}</button> <b>Screen shake</b> <button data-toggle="shake">${p.settings.shake ? "On" : "Off"}</button> <b>Life over head</b> <button data-toggle="hpbar">${p.settings.hpbar ? "On" : "Off"}</button> <b>Set looks on hero</b> <button data-toggle="setLooks">${p.settings.setLooks !== false ? "On" : "Off"}</button></div>
+      <div class="setting"><b>Sound</b> <button data-toggle="mute">${p.settings.mute ? "Off" : "On"}</button> <b>Screen shake</b> <button data-toggle="shake">${p.settings.shake ? "On" : "Off"}</button> <b>Life over head</b> <button data-toggle="hpbar">${p.settings.hpbar ? "On" : "Off"}</button> <b>Set looks on hero</b> <button data-toggle="setLooks">${p.settings.setLooks !== false ? "On" : "Off"}</button> <b>3D view (test)</b> <button data-toggle="view3d">${p.settings.view3d !== false ? "On" : "Off"}</button> <b>Camera zoom</b> <button data-zoom="-1">Closer</button> <button data-zoom="1">Wider</button></div>
       ${!OFFLINE_TEST ? "" : `<div class="setting"><b>Season ${p.season.n}</b> <span class="dim small">started ${p.season.started}. Test builds only: simulates a season reset. Levels and gear reset on every hero; cosmetics, feats, Aether, pets and settings carry over.</span><br><button id="season" class="warn">Start a new season</button></div>`}
       <div class="setting"><button id="reset" class="warn">Reset save</button> <span class="dim small">Saved in this browser only (offline test build).</span></div>`;
   }
@@ -983,7 +984,8 @@ export class UI {
     const rc = this.root.querySelector<HTMLElement>("#rules-clear"); if (rc) rc.onclick = () => { H.op?.({ t: "lootRules", rules: {} }); re(); };
     this.root.querySelectorAll<HTMLElement>("[data-filter]").forEach((el) => el.onclick = () => { H.setting("filter", el.dataset.filter); re(); });
     this.root.querySelectorAll<HTMLElement>("[data-pet]").forEach((el) => el.onclick = () => { H.setting("pet", el.dataset.pet); re(); });
-    this.root.querySelectorAll<HTMLElement>("[data-toggle]").forEach((el) => el.onclick = () => { const k = el.dataset.toggle as "mute" | "shake" | "hpbar" | "setLooks"; H.setting(k, k === "setLooks" ? p.settings.setLooks === false : !p.settings[k]); re(); });
+    this.root.querySelectorAll<HTMLElement>("[data-zoom]").forEach((el) => el.onclick = () => dispatchEvent(new CustomEvent("rift-zoom", { detail: +el.dataset.zoom! })));
+    this.root.querySelectorAll<HTMLElement>("[data-toggle]").forEach((el) => el.onclick = () => { const k = el.dataset.toggle as "mute" | "shake" | "hpbar" | "setLooks" | "view3d"; H.setting(k, k === "setLooks" || k === "view3d" ? p.settings[k] === false : !p.settings[k]); re(); });
     const arm = (id: string, f: () => void) => { const el = $(id); el.onclick = () => { if (el.dataset.armed) f(); else { el.dataset.armed = "1"; el.textContent = "Tap again to confirm"; } }; };
     if (OFFLINE_TEST) arm("#season", () => { H.newSeason(); this.tab = "play"; });
     arm("#reset", () => { H.reset(); this.tab = "play"; });

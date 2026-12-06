@@ -130,7 +130,7 @@ export function drawShowcase(g: CanvasRenderingContext2D, s: HideoutSpot, x: num
 }
 
 /** Station and portal names are queued in world units and drawn later at screen resolution, so they stay sharp. */
-export const labels: { text: string; x: number; y: number; color: string; bold: boolean; size: number }[] = [];
+export const labels: { text: string; x: number; y: number; h?: number; color: string; bold: boolean; size: number }[] = [];
 function label(_g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, bold: boolean, size = 8) {
   labels.push({ text, x, y, color, bold, size });
 }
