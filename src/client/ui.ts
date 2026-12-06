@@ -11,9 +11,11 @@ import { setComplete, setFound, PASSIVES, passiveCanAdd, passiveCanRemove, passi
 import { uplevelCost, echoCost, BAG_SIZE, Holder, InvCmd, Item, Stats, affixQuality, affixText, computeStats, equipTarget, powerText, rerollCost, rerollOptions, Affix, scaledItem, slotCost, slotMult, SLOT_MAX } from "../sim/items";
 import { makeRng } from "../sim/rng";
 import { RARITY_COLOR, SpriteBank } from "./sprites";
-import { BUILD_SLOTS, CharSave, Profile, STASH_SIZE, WEEKLY_TIER, char, isoWeek, seasonStats, xpProgress } from "./profile";
+import { BUILD_SLOTS, CharSave, Profile, STASH_SIZE, WEEKLY_TIER, char, lookOf, isoWeek, seasonStats, xpProgress } from "./profile";
 import { KEY_LABELS } from "./input";
 import { Builder } from "./builder";
+import { createPreview } from "./three/preview3d.js";
+import { heroLook3D, petLook3D } from "./three/look3d";
 declare const OFFLINE_TEST: boolean;
 import type { HubOp } from "../shared/ops";
 
@@ -873,12 +875,23 @@ export class UI {
     this.root.querySelectorAll<HTMLElement>("[data-pack]").forEach((el) => el.onclick = () => { H.op?.({ t: "buyAether", pack: el.dataset.pack! }); this.toast(`${SHOP.currency} added (free in the test build)`, "#7dff9a"); re(); });
     const cv = this.root.querySelector<HTMLCanvasElement>("#lookPrev");
     if (!cv) return;
-    const g = cv.getContext("2d")!; g.imageSmoothingEnabled = false;
     const cls = char(p).cls, cos = this.tab === "shop" ? { ...(p.cos ?? {}), ...this.tryOn } : p.cos ?? {};
     const fxT = this.tab === "shop" && this.fxTry ? this.fxTry.split(":") : null;
     const fxSt = fxT ? VFX.styles[fxT[1]] : undefined, fxKind = fxT ? SKILL[fxT[0]]?.kind ?? "projectile" : "";
     const decor = this.tab === "shop" && !fxSt ? this.decorTry : "";
     const pet = fxSt || decor ? "none" : p.pet === "none" && this.tab === "shop" && this.tryOn.petSkin ? "bat" : p.pet;
+    // your hero in the low-poly 3D style, with your look, armour, dye, weapon, wings and pet (effect and decor previews stay flat)
+    if (!fxSt && !decor) {
+      const pv = createPreview(cv);
+      if (pv) {
+        const l3 = heroLook3D(cls, cos), pl = pet !== "none" ? petLook3D(pet, cos.petSkin) : undefined;
+        pv.set(cls, l3.P, lookOf(char(p)), { wings: l3.wings, pet: pl });
+        const f3 = () => { if (!cv.isConnected) { pv.dispose(); return; } pv.frame(); requestAnimationFrame(f3); };
+        f3();
+        return;
+      }
+    }
+    const g = cv.getContext("2d")!; g.imageSmoothingEnabled = false;
     const parts: { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string }[] = [];
     const emit: Emit = (x, y, vx, vy, life, color) => { if (parts.length < 120) parts.push({ x, y, vx, vy, life, max: life, color }); };
     const t0 = performance.now(); let last = t0;
@@ -945,7 +958,7 @@ export class UI {
         ${this.rulesHtml(p)}</div>
       <div class="setting"><b>Pet</b><div class="dim small">Cosmetic. Any pet picks up your loot in a radius (bigger from level 15).</div>
         <div class="opts">${PETS.map((pt) => `<button class="${p.pet === pt.id ? "on" : ""}" data-pet="${pt.id}">${esc(pt.name)}</button>`).join("")}</div></div>
-      <div class="setting"><b>Sound</b> <button data-toggle="mute">${p.settings.mute ? "Off" : "On"}</button> <b>Screen shake</b> <button data-toggle="shake">${p.settings.shake ? "On" : "Off"}</button> <b>Life over head</b> <button data-toggle="hpbar">${p.settings.hpbar ? "On" : "Off"}</button> <b>Set looks on hero</b> <button data-toggle="setLooks">${p.settings.setLooks !== false ? "On" : "Off"}</button> <b>3D view (test)</b> <button data-toggle="view3d">${p.settings.view3d !== false ? "On" : "Off"}</button> <b>Camera zoom</b> <button data-zoom="-1">Closer</button> <button data-zoom="1">Wider</button></div>
+      <div class="setting"><b>Sound</b> <button data-toggle="mute">${p.settings.mute ? "Off" : "On"}</button> <b>Screen shake</b> <button data-toggle="shake">${p.settings.shake ? "On" : "Off"}</button> <b>Life over head</b> <button data-toggle="hpbar">${p.settings.hpbar ? "On" : "Off"}</button> <b>Set looks on hero</b> <button data-toggle="setLooks">${p.settings.setLooks !== false ? "On" : "Off"}</button> <b>3D view</b> <button data-toggle="view3d">${p.settings.view3d !== false ? "On" : "Off"}</button> <b>Camera zoom</b> <button data-zoom="-1">Closer</button> <button data-zoom="1">Wider</button></div>
       <div class="setting" data-mixer></div>
       ${!OFFLINE_TEST ? "" : `<div class="setting"><b>Season ${p.season.n}</b> <span class="dim small">started ${p.season.started}. Test builds only: simulates a season reset. Levels and gear reset on every hero; cosmetics, feats, Aether, pets and settings carry over.</span><br><button id="season" class="warn">Start a new season</button></div>`}
       <div class="setting"><button id="reset" class="warn">Reset save</button> <span class="dim small">Saved in this browser only (offline test build).</span></div>`;

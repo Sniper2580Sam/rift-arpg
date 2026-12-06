@@ -403,3 +403,9 @@ Tabs are now Body (sex, build, height, skin tone, weight, muscle), Head (head sh
 - Samuel chose a mix: free recorded CC0 sounds layered under/over the synth for the core sounds (hits, kills, skills, loot, bosses, UI). Synth keeps element flavour and variety.
 - 28 sound groups (about 260 KB of 48 kbps mono MP3, base64 in src/client/audio/samples.gen.ts so the single-file build still works; build grew about 350 KB). Rebuild with `node tools/pack_sfx.mjs SQ=.. KI=.. KZ=..` from tools/sfx-manifest.json. Credits in tools/SFX_CREDITS.md. All CC0, no credit needed.
 - Engine decodes the takes once at 32 kHz, then bakes layered sounds as before, so playback cost is unchanged. A missing sample is skipped and the synth layers still play.
+
+## Low-poly look across the whole game (integration)
+- One branch carries everything: character builder (PR #1) + low-poly 3D world (PR #3, already inside #1) + sound engine (PR #2). Merge it as one PR, then close #1-#3 as superseded.
+- 3D is the default view in every build (Settings "3D view" can still switch to the old flat view as a fallback when WebGL is missing).
+- Shop try-on and Looks → Outfit previews now draw your 3D hero with your Look, armour, dye, weapon, wings and pet (preview3d `set(..., {wings, pet})`). Skill-effect and decor previews are still flat 2D.
+- Look data is unchanged and renderer-agnostic; old saves (sliders) load through `cleanLook`.
