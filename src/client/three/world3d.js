@@ -7,6 +7,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { dressedHero, lookKey } from "./dress3d.js";
 import { M, mesh, box, cyl, cone, sph, HEROES, ENEMY_MODELS, ENEMY_SCALE, raven, construct, imp, wings, pet } from "./models.js";
 import { createVfx } from "./vfx.js";
 
@@ -310,8 +311,8 @@ export function create3D(under) {
         const x = L(p.px, p.x), y = L(p.py, p.y);
         const make = HEROES[p.cls] ?? HEROES.ashknight;
         const lk = o.look?.(p) ?? { key: p.cls, P: {} };
-        const a = actor(`p${p.pid}:${lk.key}`, () => {
-          const m = make(lk.P);
+        const a = actor(`p${p.pid}:${lk.key}|${lookKey(p.look)}`, () => {
+          const m = p.look ? dressedHero(p.cls, lk.P, p.look) : make(lk.P);
           if (lk.wings && m.back) { const w = wings(lk.wings.shape, lk.wings.X, lk.wings.x, lk.wings.U); m.back.add(w.g); m.wingAnim = w.anim; }
           return m;
         });

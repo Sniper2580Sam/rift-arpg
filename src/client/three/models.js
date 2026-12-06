@@ -43,6 +43,10 @@ function walk(p, st, k = 1) {
 function death(g, st) { if (st.dead) { g.rotation.x = Math.min(Math.PI / 2, (g.rotation.x || 0) + 0.15); } else g.rotation.x = 0; }
 
 // ======================================================================== heroes
+// Tags for the character builder (dress3d.js): "gear" = class headgear (hidden by the hide-headgear toggle),
+// "face" = the class's stand-in face (replaced by the builder's eyes, brows, beard and hair).
+const gear = (m) => { m.userData.lk = "gear"; return m; };
+const face = (m) => { m.userData.lk = "face"; return m; };
 // Every hero takes a palette P (from the class defaults, the armour skin or dye, and the weapon skin):
 // main (armour or robe), dark, trim, cloth, cape, glow, skin, hair, blade, wood, gem, wstyle, overlay, X (overlay colour).
 const DEF = {
@@ -107,11 +111,11 @@ export function ashknight(P0) {
   for (const s of [-1, 1]) { mesh(sph(0.75, 8), st, s * 1.25, 4.9, 0, body).scale.set(1, 0.7, 1); mesh(tor(0.72, 0.06, Math.PI), goldM, s * 1.25, 4.9, 0, body).rotation.set(0, s * Math.PI / 2, 0); }
   const head = grp(body, 0, 5.8, 0);
   mesh(sph(0.72, 10), skin, 0, 0, 0.05, head);
-  mesh(box(0.9, 0.35, 0.3), M(P.hair), 0, -0.45, 0.55, head);
-  mesh(G("helm", () => new T.SphereGeometry(0.88, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), st, 0, 0.05, 0, head);
-  for (const s of [-1, 1]) mesh(box(0.2, 0.8, 0.8), st, s * 0.78, -0.3, 0, head);
-  if (P.overlay !== "spikes" && P.overlay !== "crown") mesh(cone(0.35, 1.8, 6), red, 0, 1, -0.4, head).rotation.x = -0.9;
-  for (const s of [-1, 1]) mesh(sph(0.09, 5), M("#111111"), s * 0.28, 0.05, 0.68, head);
+  face(mesh(box(0.9, 0.35, 0.3), M(P.hair), 0, -0.45, 0.55, head));
+  gear(mesh(G("helm", () => new T.SphereGeometry(0.88, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), st, 0, 0.05, 0, head));
+  for (const s of [-1, 1]) gear(mesh(box(0.2, 0.8, 0.8), st, s * 0.78, -0.3, 0, head));
+  if (P.overlay !== "spikes" && P.overlay !== "crown") gear(mesh(cone(0.35, 1.8, 6), red, 0, 1, -0.4, head)).rotation.x = -0.9;
+  for (const s of [-1, 1]) face(mesh(sph(0.09, 5), M("#111111"), s * 0.28, 0.05, 0.68, head));
   overlay(P.overlay, P, head, 0.85, body, 4.9, 1.25);
   const armR = grp(body, 1.35, 4.7, 0); limb(armR, [0, 0, 0], [0.2, -1.9, 0.5], 0.34, st); mesh(sph(0.34, 6), leather, 0.25, -2.1, 0.6, armR);
   const sword = grp(armR, 0.25, -2.1, 0.6);
@@ -150,10 +154,10 @@ export function gloomstalker(P0) {
   for (let i = 0; i < 4; i++) mesh(cone(0.08, 0.5, 4), M(P.blade), 0.9 + i * 0.08, 5.4 + i * 0.05, -0.95 + (i % 2) * 0.12, body);
   const head = grp(body, 0, 5.55, 0);
   mesh(sph(0.62, 10), skin, 0, 0, 0.05, head);
-  const hood = mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloak, 0, 0.08, -0.08, head); hood.rotation.x = -0.25;
-  mesh(cone(0.5, 1, 6), cloak, 0, 0.4, -0.75, head).rotation.x = -2.2;
-  mesh(box(0.9, 0.3, 0.2), M("#2a2420"), 0, -0.25, 0.55, head);
-  for (const s of [-1, 1]) mesh(sph(0.08, 5), P.overlay ? glowM(P.glow, 2) : M("#111111"), s * 0.24, 0.1, 0.6, head);
+  const hood = gear(mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloak, 0, 0.08, -0.08, head)); hood.rotation.x = -0.25;
+  gear(mesh(cone(0.5, 1, 6), cloak, 0, 0.4, -0.75, head)).rotation.x = -2.2;
+  face(mesh(box(0.9, 0.3, 0.2), M("#2a2420"), 0, -0.25, 0.55, head));
+  for (const s of [-1, 1]) face(mesh(sph(0.08, 5), P.overlay ? glowM(P.glow, 2) : M("#111111"), s * 0.24, 0.1, 0.6, head));
   for (const s of [-1, 1]) mesh(box(1.2, 0.35, 1.1), leather, s * 0.95, 4.85, 0, body);
   overlay(P.overlay, P, head, 0.75, body, 4.85, 0.95);
   const armR = grp(body, 1.1, 4.7, 0); limb(armR, [0, 0, 0], [0.15, -1.9, 0.6], 0.3, leather);
@@ -188,11 +192,11 @@ export function stormcaller(P0) {
   for (const s of [-1, 1]) mesh(sph(0.62, 8), robe, s * 1.05, 5.2, 0, body).scale.set(1, 0.75, 1);
   const head = grp(body, 0, 6.05, 0);
   mesh(sph(0.62, 10), skin, 0, 0, 0.05, head);
-  const beard = mesh(cone(0.45, 1.3, 6), M(P.hair), 0, -0.75, 0.38, head); beard.rotation.x = Math.PI + 0.25;
+  const beard = face(mesh(cone(0.45, 1.3, 6), M(P.hair), 0, -0.75, 0.38, head)); beard.rotation.x = Math.PI + 0.25;
   const hatless = P.overlay === "crown" || P.overlay === "horns" || P.overlay === "antlers";
-  if (!hatless) { const hat = mesh(cone(0.85, 2.4, 8), robe, 0, 1.2, -0.1, head); hat.rotation.x = -0.2; mesh(cyl(1.2, 1.2, 0.12, 12), robe, 0, 0.35, 0, head); }
-  else mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head).rotation.x = -0.25;
-  for (const s of [-1, 1]) mesh(sph(0.08, 5), M("#111111"), s * 0.23, 0.1, 0.6, head);
+  if (!hatless) { const hat = gear(mesh(cone(0.85, 2.4, 8), robe, 0, 1.2, -0.1, head)); hat.rotation.x = -0.2; gear(mesh(cyl(1.2, 1.2, 0.12, 12), robe, 0, 0.35, 0, head)); }
+  else gear(mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head)).rotation.x = -0.25;
+  for (const s of [-1, 1]) face(mesh(sph(0.08, 5), M("#111111"), s * 0.23, 0.1, 0.6, head));
   overlay(P.overlay, P, head, hatless ? 0.7 : 2.2, body, 5.2, 1.05);
   const armR = grp(body, 1.15, 5, 0); limb(armR, [0, 0, 0], [0.25, -1.8, 0.5], 0.32, robe);
   const staff = grp(armR, 0.3, -1.9, 0.6);
@@ -225,9 +229,9 @@ export function bonewright(P0) {
   for (const s of [-1, 1]) { mesh(sph(0.7, 8), bone, s * 1.1, 5.15, 0, body).scale.set(1, 0.6, 1); if (P.overlay !== "spikes") for (let i = 0; i < 3; i++) mesh(cone(0.12, 0.7, 4), bone, s * (1.0 + i * 0.25), 5.6, -0.1, body).rotation.z = -s * 0.5; }
   const head = grp(body, 0, 5.95, 0);
   mesh(sph(0.6, 10), skin, 0, 0, 0.05, head);
-  const hood = mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head); hood.rotation.x = -0.25;
-  mesh(sph(0.42, 8), bone, 0, 0.55, 0.35, head).scale.set(1, 0.8, 0.9);
-  for (const s of [-1, 1]) mesh(sph(0.09, 5), green, s * 0.22, 0.08, 0.6, head);
+  const hood = gear(mesh(G("hood", () => new T.SphereGeometry(0.82, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), cloth, 0, 0.08, -0.08, head)); hood.rotation.x = -0.25;
+  gear(mesh(sph(0.42, 8), bone, 0, 0.55, 0.35, head)).scale.set(1, 0.8, 0.9);
+  for (const s of [-1, 1]) face(mesh(sph(0.09, 5), green, s * 0.22, 0.08, 0.6, head));
   overlay(P.overlay, P, head, 0.8, body, 5.15, 1.1);
   const armR = grp(body, 1.1, 4.9, 0); limb(armR, [0, 0, 0], [0.25, -1.8, 0.5], 0.3, robe);
   const staff = grp(armR, 0.3, -1.9, 0.6);

@@ -6,6 +6,8 @@ import { LOOK_MAX_MARKS, LOOK_NAME_MAX, LOOK_OPTS, LOOK_SLIDERS, LOOK_SLIDER_MAX
 import { CharSave, Profile, char, lookOf } from "./profile";
 import { drawHeroCos } from "./cosdraw";
 import { drawPortrait } from "./lookdraw";
+import { createPreview } from "./three/preview3d.js";
+import { heroLook3D } from "./three/look3d";
 import type { SpriteBank } from "./sprites";
 import type { HubOp } from "../shared/ops";
 
@@ -43,11 +45,11 @@ export class Builder {
         return `<button class="${on ? "on" : ""}" data-look="${f}:${o.id}">${sw}${COLOUR_FIELDS.has(f) ? `<span class="small">${esc(o.name)}</span>` : esc(o.name)}</button>`;
       }).join("");
       return `<div class="setting"><b>${title}</b><div class="opts">${opts}</div></div>`;
-    }).join("") + this.slidersHtml(l);
+    }).join("") + this.slidersHtml(l) + (this.cat === "head" ? `<div class="setting"><b>Headgear</b> <span class="dim small">hide your class helm, hood or hat so your face shows</span><div class="opts"><button class="${l.hideHelm ? "" : "on"}" data-helm="0">Shown</button><button class="${l.hideHelm ? "on" : ""}" data-helm="1">Hidden</button></div></div>` : "");
     return `<div class="builder">
-      <div class="hero-top"><canvas id="heroPrev" width="240" height="150"></canvas>
+      <div class="hero-top"><canvas id="heroPrev" width="320" height="260"></canvas>
         <div class="bld-row"><input id="look-name" aria-label="Hero name" maxlength="${LOOK_NAME_MAX}" placeholder="Name your ${esc(CLASSES[c.cls].name)}" value="${esc(l.name)}" autocomplete="off" />
-        <button id="look-dice" aria-label="Randomise">🎲</button><button id="look-undo" aria-label="Undo" ${this.undo?.cls === c.cls ? "" : "disabled"}>↶</button></div>
+        <button id="look-face" aria-label="Zoom to face">Face</button><button id="look-dice" aria-label="Randomise">🎲</button><button id="look-undo" aria-label="Undo" ${this.undo?.cls === c.cls ? "" : "disabled"}>↶</button></div>
       </div>
       <nav class="subtabs">${chips}</nav>${groups}
       <div class="setting"><div class="dim small">Drag the hero to turn them. This look is saved to your ${esc(CLASSES[c.cls].name)} only; your other heroes keep their own. Armour, wings and weapons from Outfit still go on top.</div><div class="opts"><button id="look-reset">Back to the class default</button></div></div></div>`;
@@ -99,10 +101,11 @@ export class Builder {
     });
     const slr = root.querySelector<HTMLElement>("[data-slreset]");
     if (slr) slr.onclick = () => { const l = lookOf(c), sl = { ...l.sliders }; for (const s of LOOK_SLIDERS) if (s.group === this.cat) delete sl[s.id]; save({ ...l, sliders: sl }); };
+    root.querySelectorAll<HTMLElement>("[data-helm]").forEach((el) => el.onclick = () => save({ ...lookOf(c), hideHelm: el.dataset.helm === "1" }));
     const nm = root.querySelector<HTMLInputElement>("#look-name");
     if (nm) nm.onchange = () => { const l = lookOf(c); if (nm.value !== l.name) save({ ...l, name: nm.value }, false); nm.value = lookOf(c).name; };
     const dice = root.querySelector<HTMLElement>("#look-dice");
-    if (dice) dice.onclick = () => { save(randomLook(Math.random, lookOf(c).name)); };
+    if (dice) dice.onclick = () => { save({ ...randomLook(Math.random, lookOf(c).name), hideHelm: lookOf(c).hideHelm }); };
     const un = root.querySelector<HTMLElement>("#look-undo");
     if (un) un.onclick = () => { if (!this.undo || this.undo.cls !== c.cls) return; const back = this.undo.look; op?.({ t: "look", look: back }); if (!op) c.look = back; this.undo = null; re(); };
     const rs = root.querySelector<HTMLElement>("#look-reset");
@@ -110,9 +113,26 @@ export class Builder {
     this.preview(root, p, c);
   }
 
+  /** the 3D low-poly preview (falls back to the flat portrait if WebGL isn't available) */
   private preview(root: HTMLElement, p: Profile, c: CharSave) {
     const cv = root.querySelector<HTMLCanvasElement>("#heroPrev");
     if (!cv) return;
+    const pv = createPreview(cv);
+    if (!pv) { this.preview2d(root, p, c, cv); return; }
+    let key = "";
+    const fb = root.querySelector<HTMLElement>("#look-face");
+    if (fb) { fb.onclick = () => { pv.setFace(!pv.face); fb.textContent = pv.face ? "Full body" : "Face"; }; fb.textContent = pv.face ? "Full body" : "Face"; }
+    const frame = () => {
+      if (!cv.isConnected) { pv.dispose(); return; }
+      const l = lookOf(c), k = JSON.stringify([l, p.cos]);
+      if (k !== key) { key = k; pv.set(c.cls, heroLook3D(c.cls, p.cos).P, l); }
+      pv.frame();
+      requestAnimationFrame(frame);
+    };
+    frame();
+  }
+
+  private preview2d(root: HTMLElement, p: Profile, c: CharSave, cv: HTMLCanvasElement) {
     const g = cv.getContext("2d")!;
     // drag to turn the hero; it drifts back to a slow sway a few seconds after you let go
     let down = false, sx = 0, base = 0;

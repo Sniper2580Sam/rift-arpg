@@ -23,6 +23,8 @@ export interface Look {
   /** fine-tune sliders (id -> -100..100, 0 = the preset's own shape; missing = 0). Body and face proportions,
    *  renderer-agnostic so a 2D or 3D hero can map them (see data/appearance.json "sliders"). */
   sliders: Record<string, number>;
+  /** hide the class headgear (helm, hood, hat) so the face and hair show */
+  hideHelm: boolean;
 }
 export interface LookSlider { id: string; name: string; group: "body" | "head" | "eyes" | "face"; lo: string; hi: string }
 
@@ -52,7 +54,7 @@ export function cleanName(s: unknown): string {
 /** The starting look for a class (each class has its own default hero). */
 export function defaultLook(cls: string): Look {
   const d = A.defaults[cls] ?? A.defaults.ashknight;
-  return { v: 1, name: "", ...d, eyes2: d.eyes, marks: [], markColor: "ink", sliders: {} };
+  return { v: 1, name: "", ...d, eyes2: d.eyes, marks: [], markColor: "ink", sliders: {}, hideHelm: false };
 }
 
 /** Returns a valid look: unknown or missing fields fall back to the class default. Never throws. */
@@ -64,6 +66,7 @@ export function cleanLook(raw: unknown, cls: string): Look {
   if (!(typeof r.eyes2 === "string" && lookOpt("eyes2", r.eyes2))) out.eyes2 = out.eyes;
   if (Array.isArray(r.marks)) out.marks = [...new Set(r.marks.filter((m): m is string => typeof m === "string" && !!lookOpt("marks", m)))].slice(0, LOOK_MAX_MARKS);
   out.name = cleanName(r.name);
+  out.hideHelm = r.hideHelm === true;
   // sliders: known ids only, whole numbers clamped to the range, zeros dropped (keeps saves small)
   if (r.sliders && typeof r.sliders === "object") for (const sd of LOOK_SLIDERS) {
     const v = (r.sliders as Record<string, unknown>)[sd.id];
@@ -75,7 +78,7 @@ export function cleanLook(raw: unknown, cls: string): Look {
 /** A random look (the builder's dice). rnd returns [0, 1). Keeps the name. */
 export function randomLook(rnd: () => number, name = ""): Look {
   const any = (f: LookField | "marks") => { const o = LOOK_OPTS[f]; return o[Math.floor(rnd() * o.length)].id; };
-  const l: Look = { v: 1, name, sex: any("sex"), body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice"), sliders: {} };
+  const l: Look = { v: 1, name, sex: any("sex"), body: any("body"), height: any("height"), head: any("head"), face: any("face"), skin: any("skin"), eyes: any("eyes"), eyes2: "", brows: any("brows"), hair: any("hair"), hairColor: any("hairColor"), beard: rnd() < 0.45 ? "none" : any("beard"), marks: [], markColor: any("markColor"), voice: any("voice"), sliders: {}, hideHelm: false };
   if (l.sex === "female" && rnd() < 0.9) l.beard = "none";
   l.eyes2 = rnd() < 0.08 ? any("eyes2") : l.eyes;
   const n = rnd() < 0.4 ? 0 : 1 + Math.floor(rnd() * LOOK_MAX_MARKS);

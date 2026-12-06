@@ -22,6 +22,7 @@ const check = (name: string, cond: boolean) => { console.log(`${cond ? "ok  " : 
   check("sliders clamped, rounded, unknown and zero dropped", JSON.stringify(sl) === JSON.stringify({ height: 100, jawWidth: -41 }));
   check("sex defaults per class and is cleaned", defaultLook("gloomstalker").sex === "female" && defaultLook("ashknight").sex === "male" && cleanLook({ sex: "other" }, "ashknight").sex === "male" && cleanLook({ sex: "female" }, "ashknight").sex === "female");
   check("bust and glute sliders kept", JSON.stringify(cleanLook({ sliders: { bust: 40, glutes: -30 } }, "ashknight").sliders) === JSON.stringify({ bust: 40, glutes: -30 }));
+  check("hide-helm only from a real true", cleanLook({ hideHelm: "yes" }, "ashknight").hideHelm === false && cleanLook({ hideHelm: true }, "ashknight").hideHelm === true);
   check("eyes2 follows eyes when missing", cleanLook({ eyes: "violet" }, "ashknight").eyes2 === "violet");
   const rng = makeRng(5);
   let ok = true;

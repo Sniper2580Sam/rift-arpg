@@ -370,3 +370,9 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 - Camera: fixed 3/4 angle (offset 0, 40, 33), FOV 40, about 24 units of floor across the screen's short side. It follows the 2D camera's smoothed target, so input, aim and the sim are unchanged; `toWorld` raycasts through the 3D camera.
 - The 2D canvas only draws the vignette, HUD and text when 3D is on. World text (damage numbers, loot names, elite names) and life bars are placed with `v3d.project()`.
 - Still 2D: the hideout, pets, dash afterimages and gear marks. Settings toggle "3D heroes (test)" switches the whole 2D renderer back.
+
+## 2026-12-06: Character creator on the low-poly 3D hero (Samuel: "redone based on the updated 3d poly")
+- The builder preview is now a real 3D hero in the game's low-poly style (src/client/three/preview3d.js): drag to turn, a Face button frames the head, rebuilds live as you change options or drag sliders. If WebGL is unavailable it falls back to the flat portrait.
+- `src/client/three/dress3d.js` dresses the class model from the Look: skin and hair colour, head shape and jaw, ears (pointed), eyes (two colours, glow), brows, nose, lips, age lines, 10 marks, 8 beards, 12 hairstyles, sex and build, height, bust and glutes (small rounded shapes, kept natural), the proportion sliders that read in low-poly (shoulders, weight, muscle, height, legs, head size, face sliders). Sliders that don't read at this scale (neck, hands, feet, waist, hips, arms) are stored but ignored for now.
+- The same Look is read in game (world3d.js: actor key includes the look; `p.look` comes from the sim player), so co-op guests are dressed too. `hideHelm` hides the class headgear. models.js tags headgear (`userData.lk = "gear"`) and the stand-in face (`"face"`).
+- Look data stays renderer-agnostic; the 2D painted hero path (lookToBody) is no longer needed once the hideout is 3D.
