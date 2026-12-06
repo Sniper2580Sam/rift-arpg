@@ -17,6 +17,7 @@ import { allSpots, decorIcon, labels as hideLabels, drawDecor, drawPortal, drawS
 import { UI, fmtTime, modsLine, GearSub, SkillSub, HubHandlers } from "./ui";
 import { Online, onlineAvailable, signIn, signOut } from "./net";
 import { Direct } from "./direct";
+import { create3D, S as S3D, HERO_H } from "./three/world3d.js";
 
 declare const OFFLINE_TEST: boolean;
 let ME = 0;
@@ -32,6 +33,10 @@ const wctx = ctx;
 const lights = new Lights();
 const bank = buildSprites();
 const input = new Input(canvas);
+/** Test build: heroes and the floor drawn in 3D under the 2D canvas (settings: "3D heroes"). */
+const v3d = create3D(canvas);
+/** ground squash while the 3D layer is on (1 = plain 2D) */
+let sq = 1;
 const ui = new UI(bank);
 let profile: Profile = loadProfile();
 setMuted(profile.settings.mute);
@@ -775,7 +780,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-function toWorld(x: number, y: number): [number, number] { return [camX + (x * dpr) / pix, camY + (y * dpr) / pix]; }
+function toWorld(x: number, y: number): [number, number] { return [camX + (x * dpr) / pix, camY + (y * dpr) / (pix * sq)]; }
 
 function updateFx(dt: number) {
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -814,22 +819,37 @@ function render(alpha: number, dt: number) {
   const p = me();
   if (!p) return; // joining a room: the host's world arrives before our hero is in it
   const px = lerp(p.px, p.x, alpha), py = lerp(p.py, p.y, alpha);
-  const W = wb.width, H = wb.height;
+  const W = wb.width, H0 = wb.height;
+  const hthNow = s.rift.kind === "hideout";
+  const use3d = !!v3d && profile.settings.view3d !== false && !hthNow && v3d.ready;
+  if (!use3d) v3d?.hide();
+  sq = use3d ? S3D : 1;
+  const H = H0 / sq; // world-y the view covers (more when the ground is tilted away)
   const k = Math.min(1, dt * 12);
   camX += (px - W / 2 - camX) * k; camY += (py - H / 2 - camY) * k;
   // snap the camera to device pixels (not world pixels) so painted art scrolls smoothly
   const sx = Math.round((camX + (Math.random() - 0.5) * shake * 2) * pix) / pix, sy = Math.round((camY + (Math.random() - 0.5) * shake * 2) * pix) / pix;
   const g = wctx;
-  g.setTransform(pix, 0, 0, pix, 0, 0);
+  g.setTransform(pix, 0, 0, pix * sq, 0, 0);
   g.imageSmoothingEnabled = false;
   lights.clear();
-  g.fillStyle = (sim?.rift.kind === "hideout" ? hideoutTheme(sim.rift.hideout?.theme).map.void : sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0e0a14"; g.fillRect(0, 0, W, H);
+  if (use3d) {
+    const md3 = sim?.rift.map ? MAP[sim.rift.map] : undefined;
+    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, mapCanvas!, md3?.theme);
+    v3d!.render({ sx, sy, W, H: H0, pxW: canvas.width, pxH: canvas.height, dpr }, s.players.map((q) => ({
+      pid: q.pid, cls: q.cls, x: lerp(q.px, q.x, alpha), y: lerp(q.py, q.y, alpha), fx: q.fx, fy: q.fy, moving: q.moving,
+      hidden: q.dead || (q.colossusT ?? 0) > 0, look: (q as any).look, me: q.pid === ME,
+    })), dt);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.restore();
+  } else {
+    g.fillStyle = (sim?.rift.kind === "hideout" ? hideoutTheme(sim.rift.hideout?.theme).map.void : sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0e0a14"; g.fillRect(0, 0, W, H);
+  }
   g.save();
   g.translate(-sx, -sy);
   const t = performance.now() / 1000;
   const hth = s.rift.kind === "hideout" ? hideoutTheme(s.rift.hideout?.theme) : undefined;
   if (hth?.map.open) drawThemeUnder(g, s.map, hth, t);
-  g.drawImage(mapCanvas!, sx, sy, W, H, sx, sy, W, H);
+  if (!use3d) g.drawImage(mapCanvas!, sx, sy, W, H, sx, sy, W, H);
   if (hth) drawThemeFloor(g, s.map, hth, t, s.rift.hideout?.layout);
   const onScreen = (x: number, y: number, m = 40) => x > sx - m && x < sx + W + m && y > sy - m && y < sy + H + m;
 
@@ -934,16 +954,18 @@ function render(alpha: number, dt: number) {
   g.globalAlpha = 1;
   type D = { y: number; f: () => void };
   const list: D[] = [];
+  /** draw something that stands up (a sprite) at full height even when the ground is squashed */
+  const up = (x: number, y: number, f: () => void) => sq === 1 ? f : () => { g.save(); g.translate(x, y); g.scale(1, 1 / sq); g.translate(-x, -y); f(); g.restore(); };
   for (const e of s.enemies) {
     if (e.dead || !onScreen(e.x, e.y, 60)) continue;
     const ex = lerp(e.px, e.x, alpha), ey = lerp(e.py, e.y, alpha);
-    list.push({ y: ey, f: () => drawEnemy(g, e, ex, ey, t) });
+    list.push({ y: ey, f: up(ex, ey, () => drawEnemy(g, e, ex, ey, t)) });
   }
   for (const m of s.summons) {
     if (!onScreen(m.x, m.y)) continue;
     const mx = lerp(m.px, m.x, alpha), my = lerp(m.py, m.y, alpha);
-    if (m.build) { list.push({ y: my, f: () => drawConstruct(g, s, m, mx, my, t) }); continue; }
-    list.push({ y: my, f: () => {
+    if (m.build) { list.push({ y: my, f: up(mx, my, () => drawConstruct(g, s, m, mx, my, t)) }); continue; }
+    list.push({ y: my, f: up(mx, my, () => {
       const frames = m.kind === "raven" ? bank.raven : bank.imp;
       const fr = frames[Math.floor(t * 8 + m.id) % 2];
       const yy = m.kind === "raven" ? my - 8 + Math.sin(t * 6 + m.id) * 2 : my;
@@ -951,7 +973,7 @@ function render(alpha: number, dt: number) {
       g.globalAlpha = m.life < 1.5 && Math.floor(t * 10) % 2 ? 0.5 : 1;
       drawSprite(g, fr, mx, yy, m.fx < 0, false, m.size);
       g.globalAlpha = 1;
-    } });
+    }) });
   }
   if (hth) {
     for (const d of s.rift.hideout?.decor ?? []) { if (s.map.tiles[d.y * s.map.w + d.x] !== 0) continue; const x = (d.x + 0.5) * s.map.ts, y = (d.y + 1) * s.map.ts - 2; list.push({ y: d.id === "rug" ? -1e9 : y, f: () => drawDecor(g, d.id, x, y, t) }); }
@@ -977,9 +999,10 @@ function render(alpha: number, dt: number) {
   for (const q of s.players) {
     if (q.dead) { list.push({ y: q.y, f: () => drawFallen(g, q, q.x, q.y, t) }); continue; }
     const qx = lerp(q.px, q.x, alpha), qy = lerp(q.py, q.y, alpha);
-    list.push({ y: qy, f: () => drawHero(g, q, qx, qy, t) });
+    if (use3d && !((q.colossusT ?? 0) > 0)) list.push({ y: qy, f: () => hero3dMarks(g, q, qx, qy, t) });
+    else list.push({ y: qy, f: up(qx, qy, () => drawHero(g, q, qx, qy, t)) });
     const pt = pets.get(q.pid);
-    if (pt && bank.pets[q.pet]) list.push({ y: pt.y, f: () => drawPet(g, q, pt, t) });
+    if (pt && bank.pets[q.pet]) list.push({ y: pt.y, f: up(pt.x, pt.y, () => drawPet(g, q, pt, t)) });
   }
   list.sort((a, b) => a.y - b.y);
   for (const d of list) d.f();
@@ -1025,7 +1048,7 @@ function render(alpha: number, dt: number) {
   {
     const gloom = s.rift.mods.includes("gloom");
     const amb = (hth ? (hth.map.open ? 0.1 : 0.2) : 0.36) + (gloom ? 0.22 : 0);
-    lights.render(g, sx, sy, W, H, amb, hth ? "#0a0814" : (sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0a0614");
+    lights.render(g, sx, sy, W, H, use3d ? 0 : amb, hth ? "#0a0814" : (sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0a0614");
   }
   g.lineWidth = 1;
   for (const a of arcs) {
@@ -1055,16 +1078,18 @@ function render(alpha: number, dt: number) {
   g.globalAlpha = 1;
   if (hth) drawThemeAir(g, s.map, hth, t);
   g.restore();
+  g.setTransform(pix, 0, 0, pix, 0, 0);
+  const H1 = H0;
   const dark = s.rift.mods.includes("gloom");
-  if (!vignette || vignette.width !== Math.ceil(W) || vignette.height !== Math.ceil(H) || vignetteDark !== dark) {
-    vignette = document.createElement("canvas"); vignette.width = Math.ceil(W); vignette.height = Math.ceil(H); vignetteDark = dark;
+  if (!vignette || vignette.width !== Math.ceil(W) || vignette.height !== Math.ceil(H1) || vignetteDark !== dark) {
+    vignette = document.createElement("canvas"); vignette.width = Math.ceil(W); vignette.height = Math.ceil(H1); vignetteDark = dark;
     const v = vignette.getContext("2d")!;
-    const gr = v.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (dark ? 0.12 : 0.25), W / 2, H / 2, Math.max(W, H) * (dark ? 0.45 : 0.7));
+    const gr = v.createRadialGradient(W / 2, H1 / 2, Math.min(W, H1) * (dark ? 0.12 : 0.25), W / 2, H1 / 2, Math.max(W, H1) * (dark ? 0.45 : 0.7));
     gr.addColorStop(0, "rgba(5,2,10,0)"); gr.addColorStop(1, `rgba(5,2,10,${dark ? 0.95 : 0.75})`);
-    v.fillStyle = gr; v.fillRect(0, 0, W, H);
+    v.fillStyle = gr; v.fillRect(0, 0, W, H1);
   }
   g.imageSmoothingEnabled = true;
-  g.drawImage(vignette, 0, 0, W, H);
+  g.drawImage(vignette, 0, 0, W, H1);
   g.setTransform(1, 0, 0, 1, 0, 0);
   drawHud(s, sx, sy, t);
 }
@@ -1243,6 +1268,14 @@ function drawHero(g: CanvasRenderingContext2D, p: Player, x: number, y: number, 
   g.globalAlpha = 1;
   if (au && !ending) auraFront(g, au, x, y - fr.h * sc / 2, t);
   if (profile.settings.hpbar && !p.dead) hpOverHead(g, p, x, y - fr.h - 3);
+}
+/** The 2D parts around a 3D hero: ground ring for buffs, light, aura glow, life bar over the head. */
+function hero3dMarks(g: CanvasRenderingContext2D, p: Player, x: number, y: number, t: number) {
+  shadow(g, x, y, 7);
+  if (p.buff.t > 0) { g.globalAlpha = 0.3 + 0.1 * Math.sin(t * 8); g.strokeStyle = p.buff.armorPct ? "#ffd23f" : "#7dff9a"; g.beginPath(); g.ellipse(x, y, 13, 6, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+  const au = p.aura ? AURA[p.aura] : undefined, ending = (p.auraT ?? 0) < 1.5 && Math.floor(t * 8) % 2 === 0;
+  lights.add(x, y - 8, p.pid === ME ? 78 : 60, 1, au && !ending ? au.color : undefined);
+  if (profile.settings.hpbar && !p.dead) { g.save(); g.translate(x, y); g.scale(1, 1 / sq); hpOverHead(g, p, 0, -HERO_H * sq - 4); g.restore(); }
 }
 /** What your gear shows on the hero: the set you wear 4+ pieces of (6 = full set), and your legendary slots. */
 type GearLook = { set?: string; full: boolean; weapon?: string; helm: boolean; boots: boolean; mythic: boolean; primal: boolean };

@@ -354,3 +354,11 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 - Helmets are open-faced and hoods show the face, so the builder's faces stay visible.
 - Size: +30 KB for the offline file.
 - **Next slices:** maps and walls, enemies and bosses, skill VFX, UI chrome and item icons, hideout, pets and the Colossus.
+
+## 3D heroes in the game (test build, 2026-12-06)
+- Samuel chose to put the 3D hero prototype into the game. `src/client/three/` holds the prototype modules (plain JS with a `.d.ts`): `hero3d.js` (one `Hero3D` per player: MakeHuman CC0 body morphed by a Look, outfits, card hair, Mixamo clips retargeted per hero, foot-locked to the ground), `armour.js`, `hair.js`, and `world3d.js` (the WebGL layer).
+- The WebGL canvas sits under the 2D canvas. It draws the floor (the painted map canvas as a texture), walls as blocks that fade when they are between the camera and your hero, and the heroes. Enemies, effects, loot and UI are still 2D on top.
+- The camera is orthographic at ~52 degrees, so the 2D canvas matches it by scaling world y by S = sin(pitch) (`sq` in main.ts). Upright 2D sprites (enemies, summons, pets) are unsquashed around their feet with `up()`, and `toWorld` divides y by `sq`.
+- Off in the hideout (the theme layers are 2D), when a hero is dead or in Colossus form, and when the setting "3D heroes (test)" is off. It falls back to 2D if WebGL or the assets fail.
+- Class looks until the builder Look reaches the game: Ashknight in plate (male), Gloomstalker in leather (female), Stormcaller in a robe (male). Only idle and run clips exist; there are no attack animations yet.
+- Size: the body data and clips are embedded as base64 (`assets/3d`, +3.9 MB) and three.js is bundled (r187).
