@@ -96,6 +96,7 @@ export class Builder {
       if (+v) sl[id] = +v; else delete sl[id];
       save({ ...l, sliders: sl });
     });
+    root.querySelectorAll<HTMLElement>("[data-helm]").forEach((el) => el.onclick = () => save({ ...lookOf(c), hideHelm: el.dataset.helm === "1" }));
     const nm = root.querySelector<HTMLInputElement>("#look-name");
     if (nm) nm.onchange = () => { const l = lookOf(c); if (nm.value !== l.name) save({ ...l, name: nm.value }, false); nm.value = lookOf(c).name; };
     const dice = root.querySelector<HTMLElement>("#look-dice");
