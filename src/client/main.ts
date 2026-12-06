@@ -838,7 +838,7 @@ function render(alpha: number, dt: number) {
   const px = lerp(p.px, p.x, alpha), py = lerp(p.py, p.y, alpha);
   const W = wb.width, H0 = wb.height;
   const hthNow = s.rift.kind === "hideout";
-  const use3d = !!v3d && profile.settings.view3d !== false && !hthNow && v3d.ready;
+  const use3d = !!v3d && profile.settings.view3d !== false && v3d.ready;
   if (!use3d) v3d?.hide();
   on3d = use3d;
   const H = H0 / sq; // world-y the view covers (more when the ground is tilted away)
@@ -853,8 +853,21 @@ function render(alpha: number, dt: number) {
   if (use3d) {
     // the 3D layer draws the whole world; this canvas keeps only the vignette, HUD and text
     const md3 = s.rift.map ? MAP[s.rift.map] : undefined;
-    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, md3?.theme);
+    const h3 = hthNow ? hideoutTheme(s.rift.hideout?.theme) : undefined;
+    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, (h3?.map ?? md3?.theme) as any, !!h3?.map.open, !!h3);
+    let showcase: any, motes: string[] | undefined;
+    if (h3) {
+      const lay = s.rift.hideout?.layout, ts = s.map.ts;
+      const spots = [...HIDEOUT.stations.map((st) => ({ st, kind: "station" })), ...HIDEOUT.portals.map((st) => ({ st, kind: "portal" }))].map(({ st, kind }) => { const [x, y] = spotPos(s.map, h3, st, lay); return { id: st.id, kind, x, y, color: st.color, glow: st.glow, name: st.name, near: hideNear === st }; });
+      const decor = (s.rift.hideout?.decor ?? []).filter((d) => s.map.tiles[d.y * s.map.w + d.x] === 0).map((d) => ({ id: d.id, x: (d.x + 0.5) * ts, y: (d.y + 1) * ts - 2 }));
+      v3d!.setHideout({ theme: h3, spots, decor });
+      motes = h3.motes;
+      const sc = spots.find((q) => q.id === "showcase"), host = s.players.find((q) => q.pid === 0) ?? s.players[0];
+      if (sc && host) { const gl = gearLook(host); showcase = { x: sc.x, y: sc.y, player: host, look: heroLook3D(host.cls, gl.set && profile.settings.setLooks !== false ? { ...(host.cos ?? {}), dye: "set:" + gl.set } : host.cos) }; }
+      for (const q of spots) hideLabels.push({ text: q.name, x: q.x, y: q.y, h: q.kind === "portal" ? 44 : 38, color: q.near ? "#ffd23f" : q.glow ?? "#c9b8ff", bold: q.near, size: 8 });
+    } else v3d!.clearHideout();
     v3d!.render({
+      showcase, motes,
       s, alpha, dt, me: ME, tx: camX + W / 2, ty: camY + H / 2, viewH: H0, pxW: canvas.width, pxH: canvas.height, dpr, shake, hurt: hurtFlash,
       particles, rings, arcs, bolts, shrineR: RIFT.bounty.shrineRadius,
       show: (l: Loot) => RARITY_ORDER_IDX(l.item.rarity) >= RARITY_ORDER_IDX(profile.filter),
@@ -1443,7 +1456,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.globalAlpha = 1;
   // hideout station and portal names, drawn sharp at screen resolution
   for (const lb of hideLabels) {
-    const [px, py] = wp(lb.x, lb.y, 0), fs = Math.round((lb.size * pix) / S * 0.9);
+    const [px, py] = wp(lb.x, lb.y, lb.h ?? 0), fs = Math.round((lb.size * pix) / S * 0.9);
     c.font = font(fs); c.textBaseline = "alphabetic";
     const w = c.measureText(lb.text).width;
     c.fillStyle = "rgba(10,6,14,0.75)"; c.fillRect(px - w / 2 - 4, py - fs * 0.85, w + 8, fs * 1.1);
@@ -1928,4 +1941,4 @@ else {
   (window as any).__applyPendingRemote = () => { if (pendingRemote) { const p = pendingRemote; pendingRemote = null; useRemote(p); } };
 }
 requestAnimationFrame(frame);
-(window as any).__rift = { get sim() { return sim; }, startRun, refreshAll, get v3d() { return v3d; }, get profile() { return profile; }, endRun, MODIFIER, get coop() { return coop; }, get online() { return online; }, stateHash };
+(window as any).__rift = { get sim() { return sim; }, startRun, enterHideout, refreshAll, get v3d() { return v3d; }, get profile() { return profile; }, endRun, MODIFIER, get coop() { return coop; }, get online() { return online; }, stateHash };

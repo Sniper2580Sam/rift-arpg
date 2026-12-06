@@ -362,3 +362,10 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 - Camera: fixed 3/4 angle (offset 0, 40, 33), FOV 40, about 24 units of floor across the screen's short side. It follows the 2D camera's smoothed target, so input, aim and the sim are unchanged; `toWorld` raycasts through the 3D camera.
 - The 2D canvas only draws the vignette, HUD and text when 3D is on. World text (damage numbers, loot names, elite names) and life bars are placed with `v3d.project()`.
 - Still 2D: the hideout, pets, dash afterimages and gear marks. Settings toggle "3D heroes (test)" switches the whole 2D renderer back.
+
+## Low-poly rebuild, round 2 (skills, cosmetics, hideout, zoom; 2026-12-06)
+- Camera zoom: mouse wheel, or Closer/Wider in Settings; saved per device (`riftbound.zoom`). PC starts wider (32 units across the short side) than touch screens (24).
+- `three/vfx.js`: 3D effects spawned from sim events (`v3d.event`, forwarded from `handleEvent`): blade trails, novas, shocks, pillars, fireballs, lightning, bone spikes, debris, sparks/glows/smoke. `world3d.js` adds a model per skill projectile, hazard visuals per skill (fire pillar, storm cloud, hex rain, ice), self-buff auras, burn/slow/shield marks on enemies, and premium effect-style trails (`o.style`).
+- Cosmetics: `three/look3d.ts` turns CosChoice into a palette P for the hero builders in models.js (armour skins restyle everything, dyes recolour cloth, weapon skins add a tip flourish and glow, overlays: crown/horns/antlers/spikes/ice/skulls), wings (`wings()`), armour auras, legendary gear marks, and pets (`pet()`).
+- Hideout: `three/hideout3d.js` builds the 14 stations, 7 portals, 26 decorations and each theme's dressing (carpet and pillars, rune circle and floating crystals, lava sea, cloud sea, rugs and chandeliers) from the same spots and decor the sim uses. The Showcase shows the owner's hero on a plinth. Labels stay 2D via `labels` with a height.
+- The character creator is being rebuilt on the low-poly heroes by the character builder thread; it adds its own file and hooks into the hero builders (palette argument P, optional look).

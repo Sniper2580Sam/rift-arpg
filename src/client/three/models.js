@@ -260,16 +260,17 @@ export function wings(shape, X, x, Uc) {
       const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
       mesh(geo, skin, 0, 0, 0, w);
     } else if (shape === "feather") {
-      const a = M(X, { side: T.DoubleSide }), b = M(x, { side: T.DoubleSide }), tipM = glowM(Uc, 1.2);
+      const a = M(X, { side: T.DoubleSide }), b = M(x, { side: T.DoubleSide }), tipM = glowM(Uc, 0.5);
       for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
         const len = 1.4 + r * 0.6 - i * 0.08, f = mesh(box(0.32, len, 0.05), r === 2 ? b : a, 0, 0, -0.05 * r, w);
         const ang = -0.2 - i * 0.3; f.position.set(sd * (0.4 + i * 0.42), 1.4 - i * 0.35 - r * 0.15, -0.2 - r * 0.05); f.rotation.z = sd * (Math.PI / 2 + ang); f.translateY(len / 2);
         if (r === 2 && i < 3 && Uc) mesh(box(0.34, 0.25, 0.06), tipM, 0, len / 2 - 0.1, 0, f, false);
       }
     } else if (shape === "flame") {
-      for (let i = 0; i < 6; i++) { const c = mesh(cone(0.4 - i * 0.03, 2.4 - i * 0.2, 5), glowM(i % 2 ? X : Uc ?? x, 2.2), sd * (0.6 + i * 0.4), 1.4 - i * 0.35, -0.3, w, false); c.rotation.z = -sd * (0.9 + i * 0.25); c.userData.f = i; }
+      const flameM = [Uc ?? x, X].map((c) => new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(0.8), transparent: true, opacity: 0.75, blending: T.AdditiveBlending, depthWrite: false }));
+      for (let i = 0; i < 6; i++) { const c = mesh(cone(0.4 - i * 0.03, 2.4 - i * 0.2, 5), flameM[i % 2], sd * (0.6 + i * 0.4), 1.4 - i * 0.35, -0.3, w, false); c.rotation.z = -sd * (0.9 + i * 0.25); c.userData.f = i; }
     } else if (shape === "shards" || shape === "crystal") {
-      const m = shape === "crystal" ? M(X, { emissive: x, emissiveIntensity: 0.6, roughness: 0.15 }) : M(X, { emissive: Uc ?? X, emissiveIntensity: 0.4 });
+      const m = shape === "crystal" ? M(X, { emissive: x, emissiveIntensity: 0.3, roughness: 0.15 }) : M(X, { emissive: Uc ?? X, emissiveIntensity: 0.25 });
       for (let i = 0; i < 6; i++) { const c = mesh(new T.OctahedronGeometry(0.35), m, sd * (0.6 + i * 0.4), 1.5 - i * 0.3, -0.3 - (shape === "shards" ? i * 0.1 : 0), w, false); c.scale.set(0.6, 2.4 - i * 0.2, 0.6); c.rotation.z = -sd * (0.8 + i * 0.25); c.userData.f = i; }
     }
   }
