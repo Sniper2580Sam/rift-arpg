@@ -2,7 +2,7 @@
 // undo, and hear the voice. Every tap saves to the character (the `look` hub op). Visual only.
 import * as audio from "./audio";
 import { CLASSES } from "../sim/data";
-import { LOOK_MAX_MARKS, LOOK_NAME_MAX, LOOK_OPTS, LOOK_SLIDERS, LOOK_SLIDER_MAX, Look, LookField, cleanLook, randomLook } from "../sim/look";
+import { LOOK_MAX_MARKS, LOOK_NAME_MAX, LOOK_OPTS, LOOK_STEPS, Look, LookField, cleanLook, randomLook } from "../sim/look";
 import { CharSave, Profile, char, lookOf } from "./profile";
 import { drawHeroCos } from "./cosdraw";
 import { drawPortrait } from "./lookdraw";
@@ -45,7 +45,7 @@ export class Builder {
         return `<button class="${on ? "on" : ""}" data-look="${f}:${o.id}">${sw}${COLOUR_FIELDS.has(f) ? `<span class="small">${esc(o.name)}</span>` : esc(o.name)}</button>`;
       }).join("");
       return `<div class="setting"><b>${title}</b><div class="opts">${opts}</div></div>`;
-    }).join("") + this.slidersHtml(l) + (this.cat === "head" ? `<div class="setting"><b>Headgear</b> <span class="dim small">hide your class helm, hood or hat so your face shows</span><div class="opts"><button class="${l.hideHelm ? "" : "on"}" data-helm="0">Shown</button><button class="${l.hideHelm ? "on" : ""}" data-helm="1">Hidden</button></div></div>` : "");
+    }).join("") + this.stepsHtml(l) + (this.cat === "head" ? `<div class="setting"><b>Headgear</b> <span class="dim small">hide your class helm, hood or hat so your face shows</span><div class="opts"><button class="${l.hideHelm ? "" : "on"}" data-helm="0">Shown</button><button class="${l.hideHelm ? "on" : ""}" data-helm="1">Hidden</button></div></div>` : "");
     return `<div class="builder">
       <div class="hero-top"><canvas id="heroPrev" width="320" height="260"></canvas>
         <div class="bld-row"><input id="look-name" aria-label="Hero name" maxlength="${LOOK_NAME_MAX}" placeholder="Name your ${esc(CLASSES[c.cls].name)}" value="${esc(l.name)}" autocomplete="off" />
@@ -55,12 +55,13 @@ export class Builder {
       <div class="setting"><div class="dim small">Drag the hero to turn them. This look is saved to your ${esc(CLASSES[c.cls].name)} only; your other heroes keep their own. Armour, wings and weapons from Outfit still go on top.</div><div class="opts"><button id="look-reset">Back to the class default</button></div></div></div>`;
   }
 
-  /** fine-tune sliders for this category (0 = the preset's own shape) */
-  private slidersHtml(l: Look) {
-    const list = LOOK_SLIDERS.filter((s) => s.group === this.cat);
-    if (!list.length) return "";
-    const M = LOOK_SLIDER_MAX;
-    return `<div class="setting"><b>Fine-tune</b> <button class="sl-reset" data-slreset>Reset</button>${list.map((s) => `<label class="sl-row"><span class="small">${esc(s.name)}</span><span class="sl-line"><span class="dim small sl-lo">${esc(s.lo)}</span><input type="range" min="${-M}" max="${M}" step="5" value="${l.sliders[s.id] ?? 0}" data-sl="${s.id}"><span class="dim small">${esc(s.hi)}</span></span></label>`).join("")}</div>`;
+  /** preset picks for this category (each is stored as a slider value) */
+  private stepsHtml(l: Look) {
+    const list = LOOK_STEPS.filter((st) => st.group === this.cat);
+    return list.map((st) => {
+      const cur = l.sliders[st.id] ?? 0, best = st.options.reduce((a, b) => (Math.abs(b.v - cur) < Math.abs(a.v - cur) ? b : a));
+      return `<div class="setting"><b>${esc(st.name)}</b><div class="opts">${st.options.map((o) => `<button class="${o === best ? "on" : ""}" data-step="${st.id}:${o.v}">${esc(o.label)}</button>`).join("")}</div></div>`;
+    }).join("");
   }
 
   bind(root: HTMLElement, p: Profile, op: ((o: HubOp) => void) | undefined, re: () => void) {
@@ -93,15 +94,11 @@ export class Builder {
       save(next);
       if (f === "voice") { A.unlockAudio?.(); A.preloadVoice?.(preset(next)); A.playVoice?.(preset(next), "attack"); }
     });
-    // sliders: the preview follows the thumb; the change is saved when you let go
-    let slStart: Look | null = null;
-    root.querySelectorAll<HTMLInputElement>("[data-sl]").forEach((el) => {
-      el.oninput = () => { const l = lookOf(c); slStart ??= l; c.look = { ...l, sliders: { ...l.sliders, [el.dataset.sl!]: +el.value } }; };
-      el.onchange = () => { const before = slStart ?? lookOf(c); slStart = null; save(lookOf(c), false, before); const u = root.querySelector<HTMLButtonElement>("#look-undo"); if (u) u.disabled = false; };
+    root.querySelectorAll<HTMLElement>("[data-step]").forEach((el) => el.onclick = () => {
+      const [id, v] = el.dataset.step!.split(":"), l = lookOf(c), sl = { ...l.sliders };
+      if (+v) sl[id] = +v; else delete sl[id];
+      save({ ...l, sliders: sl });
     });
-    const slr = root.querySelector<HTMLElement>("[data-slreset]");
-    if (slr) slr.onclick = () => { const l = lookOf(c), sl = { ...l.sliders }; for (const s of LOOK_SLIDERS) if (s.group === this.cat) delete sl[s.id]; save({ ...l, sliders: sl }); };
-    root.querySelectorAll<HTMLElement>("[data-helm]").forEach((el) => el.onclick = () => save({ ...lookOf(c), hideHelm: el.dataset.helm === "1" }));
     const nm = root.querySelector<HTMLInputElement>("#look-name");
     if (nm) nm.onchange = () => { const l = lookOf(c); if (nm.value !== l.name) save({ ...l, name: nm.value }, false); nm.value = lookOf(c).name; };
     const dice = root.querySelector<HTMLElement>("#look-dice");

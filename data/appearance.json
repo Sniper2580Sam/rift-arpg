@@ -817,5 +817,156 @@
     }
   ],
   "sliderMax": 100,
-  "sexNote": "Sliders are relative to the chosen sex's base body (0 = that base). Renderers keep every slider value inside a natural, rounded shape range."
+  "sexNote": "Sliders are relative to the chosen sex's base body (0 = that base). Renderers keep every slider value inside a natural, rounded shape range.",
+  "steps": [
+    {
+      "id": "weight",
+      "name": "Weight",
+      "group": "body",
+      "options": [
+        {
+          "label": "Lean",
+          "v": -50
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Heavy",
+          "v": 50
+        }
+      ]
+    },
+    {
+      "id": "muscle",
+      "name": "Muscle",
+      "group": "body",
+      "options": [
+        {
+          "label": "Soft",
+          "v": -60
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Muscular",
+          "v": 60
+        }
+      ]
+    },
+    {
+      "id": "bust",
+      "name": "Bust",
+      "group": "body",
+      "options": [
+        {
+          "label": "Small",
+          "v": -60
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Full",
+          "v": 60
+        }
+      ]
+    },
+    {
+      "id": "glutes",
+      "name": "Glutes",
+      "group": "body",
+      "options": [
+        {
+          "label": "Slim",
+          "v": -60
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Full",
+          "v": 60
+        }
+      ]
+    },
+    {
+      "id": "jawWidth",
+      "name": "Jaw",
+      "group": "head",
+      "options": [
+        {
+          "label": "Narrow",
+          "v": -60
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Wide",
+          "v": 60
+        }
+      ]
+    },
+    {
+      "id": "cheekbones",
+      "name": "Cheekbones",
+      "group": "head",
+      "options": [
+        {
+          "label": "Soft",
+          "v": -60
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "High",
+          "v": 60
+        }
+      ]
+    },
+    {
+      "id": "earSize",
+      "name": "Ears",
+      "group": "head",
+      "options": [
+        {
+          "label": "Small",
+          "v": -50
+        },
+        {
+          "label": "Average",
+          "v": 0
+        },
+        {
+          "label": "Large",
+          "v": 50
+        }
+      ]
+    },
+    {
+      "id": "earPoint",
+      "name": "Ear tips",
+      "group": "head",
+      "options": [
+        {
+          "label": "Round",
+          "v": 0
+        },
+        {
+          "label": "Pointed",
+          "v": 80
+        }
+      ]
+    }
+  ],
+  "stepsNote": "Presets only (Samuel, 2026-12-07): the builder shows these picks, each stored as a slider value. The other sliders stay in the schema (renderer-agnostic, saved) but have no UI."
 }

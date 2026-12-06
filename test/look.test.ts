@@ -2,7 +2,7 @@
 import { char, migrate, newProfile, setupFor } from "../src/client/profile";
 import { applyHubOp } from "../src/shared/ops";
 import { createSim, step, stateHash, NO_INPUT, PlayerSetup } from "../src/sim/sim";
-import { LOOK_MAX_MARKS, LOOK_NAME_MAX, LOOK_OPTS, cleanLook, defaultLook, randomLook } from "../src/sim/look";
+import { LOOK_MAX_MARKS, LOOK_NAME_MAX, LOOK_OPTS, LOOK_STEPS, cleanLook, defaultLook, randomLook } from "../src/sim/look";
 import { makeRng, next } from "../src/sim/rng";
 
 let fails = 0;
@@ -23,6 +23,8 @@ const check = (name: string, cond: boolean) => { console.log(`${cond ? "ok  " : 
   check("sex defaults per class and is cleaned", defaultLook("gloomstalker").sex === "female" && defaultLook("ashknight").sex === "male" && cleanLook({ sex: "other" }, "ashknight").sex === "male" && cleanLook({ sex: "female" }, "ashknight").sex === "female");
   check("bust and glute sliders kept", JSON.stringify(cleanLook({ sliders: { bust: 40, glutes: -30 } }, "ashknight").sliders) === JSON.stringify({ bust: 40, glutes: -30 }));
   check("hide-helm only from a real true", cleanLook({ hideHelm: "yes" }, "ashknight").hideHelm === false && cleanLook({ hideHelm: true }, "ashknight").hideHelm === true);
+  const rl = randomLook(() => 0.99, "");
+  check("random look uses preset steps only", Object.entries(rl.sliders).every(([id, v]) => { const st = LOOK_STEPS.find((x) => x.id === id); return !!st && st.options.some((o) => o.v === v); }));
   check("eyes2 follows eyes when missing", cleanLook({ eyes: "violet" }, "ashknight").eyes2 === "violet");
   const rng = makeRng(5);
   let ok = true;

@@ -38,6 +38,9 @@ export const LOOK_MAX_MARKS: number = A.maxMarks;
 export const LOOK_NAME_MAX: number = A.nameMax;
 export const LOOK_SLIDERS: LookSlider[] = A.sliders;
 export const LOOK_SLIDER_MAX: number = A.sliderMax;
+/** the builder's preset picks: each option is stored as a slider value */
+export interface LookStep { id: string; name: string; group: "body" | "head" | "eyes" | "face"; options: { label: string; v: number }[] }
+export const LOOK_STEPS: LookStep[] = A.steps;
 /** a slider as -1..1 (0 when unset) */
 export const slider = (l: Look, id: string) => (l.sliders?.[id] ?? 0) / LOOK_SLIDER_MAX;
 
@@ -85,6 +88,6 @@ export function randomLook(rnd: () => number, name = ""): Look {
   const pool = LOOK_OPTS.marks.map((m) => m.id);
   while (l.marks.length < n) l.marks.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
   // a gentle random spread on the sliders (most heroes stay near their presets)
-  for (const sd of LOOK_SLIDERS) l.sliders[sd.id] = Math.round(((rnd() + rnd() + rnd()) / 3 - 0.5) * 2 * LOOK_SLIDER_MAX * 0.6);
+  for (const st of LOOK_STEPS) { const v = st.options[Math.floor(rnd() * st.options.length)].v; if (v) l.sliders[st.id] = v; }
   return cleanLook(l, "ashknight");
 }
