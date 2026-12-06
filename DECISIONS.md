@@ -386,3 +386,6 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 ## 2026-12-07: Creator is presets only (Samuel); bust and glutes reshape the clothing
 - Samuel chose presets over sliders. The builder now shows short pick lists (Weight, Muscle, Bust, Glutes, Jaw, Cheekbones, Ears, Ear tips) from `data/appearance.json` "steps"; each pick is stored as a slider value, so the saved Look and the renderer-agnostic schema are unchanged. The other sliders stay in the schema (saved, ignored by the UI). The dice picks presets only.
 - Bust, glutes, waist, hips and chest reshape the hero's armour or clothing as one: dress3d.js swaps each torso cylinder or box for a finer copy and pushes its vertices with one shared falloff, so plate, cloth, belts and tabards move together and nothing pokes through.
+
+## Creator trimmed (2026-12-07)
+Tabs are now Body (sex, build, height, skin tone, weight, muscle), Head (head shape, eye colour, headgear, hair, hair colour, facial hair), Marks, Voice. Face, Eyes and Beard tabs, the jaw/cheekbone/ear presets, and the Bust and Glutes presets are gone (the data fields stay valid). Bust and glutes are fixed at the average for the body type; old saved values are ignored in the 3D hero. Stormcaller bust fix: the chest height was measured from the belt ring instead of the torso, so the bust sat at belt level.

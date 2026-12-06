@@ -12,15 +12,11 @@ import type { SpriteBank } from "./sprites";
 import type { HubOp } from "../shared/ops";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-type Cat = "body" | "head" | "face" | "eyes" | "hair" | "beard" | "marks" | "voice";
-const CATS: [Cat, string][] = [["body", "Body"], ["head", "Head"], ["face", "Face"], ["eyes", "Eyes"], ["hair", "Hair"], ["beard", "Beard"], ["marks", "Marks"], ["voice", "Voice"]];
+type Cat = "body" | "head" | "marks" | "voice";
+const CATS: [Cat, string][] = [["body", "Body"], ["head", "Head"], ["marks", "Marks"], ["voice", "Voice"]];
 const GROUPS: Record<Cat, [LookField | "marks", string][]> = {
-  body: [["sex", "Body"], ["body", "Build"], ["height", "Height"]],
-  head: [["head", "Head shape"], ["skin", "Skin tone"]],
-  face: [["face", "Face"]],
-  eyes: [["eyes", "Eye colour"], ["eyes2", "Other eye"], ["brows", "Brows"]],
-  hair: [["hair", "Hair style"], ["hairColor", "Hair colour"]],
-  beard: [["beard", "Facial hair"], ["hairColor", "Colour (shared with hair)"]],
+  body: [["sex", "Body"], ["body", "Build"], ["height", "Height"], ["skin", "Skin tone"]],
+  head: [["head", "Head shape"], ["eyes", "Eye colour"], ["hair", "Hair style"], ["hairColor", "Hair colour"], ["beard", "Facial hair"]],
   marks: [["marks", `Scars, tattoos and markings (up to ${LOOK_MAX_MARKS})`], ["markColor", "Ink colour"]],
   voice: [["voice", "Voice (tap to hear it)"]],
 };
@@ -38,14 +34,15 @@ export class Builder {
   html(p: Profile) {
     const c = char(p), l = lookOf(c);
     const chips = CATS.map(([k, n]) => `<button class="${this.cat === k ? "on" : ""}" data-lcat="${k}">${n}</button>`).join("");
+    const gear = `<div class="setting"><b>Headgear</b> <span class="dim small">hide your class helm, hood or hat so your face shows</span><div class="opts"><button class="${l.hideHelm ? "" : "on"}" data-helm="0">Shown</button><button class="${l.hideHelm ? "on" : ""}" data-helm="1">Hidden</button></div></div>`;
     const groups = GROUPS[this.cat].map(([f, title]) => {
       const opts = LOOK_OPTS[f].map((o) => {
         const on = f === "marks" ? l.marks.includes(o.id) : (l as any)[f] === o.id;
         const sw = o.c ? `<i class="sw"><i style="background:${o.c};width:12px${o.glow ? `;box-shadow:0 0 4px ${o.c}` : ""}"></i></i>` : "";
         return `<button class="${on ? "on" : ""}" data-look="${f}:${o.id}">${sw}${COLOUR_FIELDS.has(f) ? `<span class="small">${esc(o.name)}</span>` : esc(o.name)}</button>`;
       }).join("");
-      return `<div class="setting"><b>${title}</b><div class="opts">${opts}</div></div>`;
-    }).join("") + this.stepsHtml(l) + (this.cat === "head" ? `<div class="setting"><b>Headgear</b> <span class="dim small">hide your class helm, hood or hat so your face shows</span><div class="opts"><button class="${l.hideHelm ? "" : "on"}" data-helm="0">Shown</button><button class="${l.hideHelm ? "on" : ""}" data-helm="1">Hidden</button></div></div>` : "");
+      return `<div class="setting"><b>${title}</b><div class="opts">${opts}</div></div>` + (f === "eyes" ? gear : "");
+    }).join("") + this.stepsHtml(l);
     return `<div class="builder">
       <div class="hero-top"><canvas id="heroPrev" width="320" height="260"></canvas>
         <div class="bld-row"><input id="look-name" aria-label="Hero name" maxlength="${LOOK_NAME_MAX}" placeholder="Name your ${esc(CLASSES[c.cls].name)}" value="${esc(l.name)}" autocomplete="off" />

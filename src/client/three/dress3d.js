@@ -72,10 +72,10 @@ function dress(m, l) {
   neck.userData.lk = "neck";
   // chest, bust, waist, hips, glutes: reshape the torso and the clothing or armour over it (one smooth bulge per
   // layer, so nothing pokes through); the amounts stay inside a natural, rounded range
-  const torso = body.children.filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y > 3.4 && o.position.y < 4.8 && o.userData.lk !== "neck").sort((a, b) => b.geometry.parameters.radiusTop - a.geometry.parameters.radiusTop)[0];
+  const torso = body.children.filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y > 3.4 && o.position.y < 4.8 && o.userData.lk !== "neck").sort((a, b) => b.geometry.parameters.height - a.geometry.parameters.height)[0];
   const chestY = torso ? torso.position.y + torso.geometry.parameters.height * 0.1 : 4.1;
   reshape(body, {
-    bust: clamp((fem ? 0.55 : 0) + S("bust") * 0.45, 0, 1), glutes: clamp((fem ? 0.45 : 0.15) + S("glutes") * 0.4, 0, 1),
+    bust: fem ? 0.55 : 0, glutes: fem ? 0.45 : 0.15,
     waist: S("waist") + (fem ? -0.25 : 0), hips: S("hips") + (fem ? 0.3 : 0), chest: S("chest"), chestY,
   });
 
