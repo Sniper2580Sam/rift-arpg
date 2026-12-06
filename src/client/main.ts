@@ -2,7 +2,7 @@
 import { isAbyssal, runeLevel, chiselsForRun, nextTrial, talentPoints, talentSpent, paragonSpent, trialPassed, trialTarget, coresForRun, trophiesForRun, dustForRun, SHOP, aetherForFeats, aetherForRun, GEM, RunTally, bumpLife, SEASON_JOURNEY, chapterKey, newChapters, lifeStats, newFeats, rewardName, CLASSES, ENEMIES, HIDEOUT, guardianDef, paragonXp, HideoutSpot, MAP, MODIFIER, RIFT, hideoutTheme, hideoutPreset, encodeHideout, decodeHideout, ownsKey, tierJump, VFX, VfxStyle, Rarity, SET, SKILL, xpForLevel } from "../sim/data";
 import { drawHeroCos, drawPetCos, Emit } from "./cosdraw";
 import { InvCmd, Item, applyInvCmd, noteFinds, rerollCost } from "../sim/items";
-import { DT, Enemy, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
+import { DT, Enemy, Loot, Projectile, HostCmd, NO_INPUT, Player, PlayerCmd, PlayerInput, SimConfig, SimEvent, SimState, applyPlayerCmd, createSim, skillReady, stateHash, step, rollModifiers, resMax, RunKind, ChaseBoss, endlessLivesLeft } from "../sim/sim";
 import { sfx, setMuted, unlockAudio } from "./audio";
 import { Input, KEY_LABELS } from "./input";
 import { Profile, char, isoWeek, seasonStats, loadProfile, saveProfile, setLocalSaves, setOnSaved, setupFor, syncFromSim, weeklySeed } from "./profile";
@@ -17,7 +17,7 @@ import { allSpots, decorIcon, labels as hideLabels, drawDecor, drawPortal, drawS
 import { UI, fmtTime, modsLine, GearSub, SkillSub, HubHandlers } from "./ui";
 import { Online, onlineAvailable, signIn, signOut } from "./net";
 import { Direct } from "./direct";
-import { create3D, S as S3D, HERO_H } from "./three/world3d.js";
+import { create3D } from "./three/world3d.js";
 
 declare const OFFLINE_TEST: boolean;
 let ME = 0;
@@ -35,8 +35,10 @@ const bank = buildSprites();
 const input = new Input(canvas);
 /** Test build: heroes and the floor drawn in 3D under the 2D canvas (settings: "3D heroes"). */
 const v3d = create3D(canvas);
-/** ground squash while the 3D layer is on (1 = plain 2D) */
-let sq = 1;
+/** ground squash (1 = plain 2D; the 3D layer draws the whole world itself) */
+const sq = 1;
+/** this frame's world is drawn by the 3D layer (screen <-> world goes through its camera) */
+let on3d = false;
 const ui = new UI(bank);
 let profile: Profile = loadProfile();
 setMuted(profile.settings.mute);
@@ -780,7 +782,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-function toWorld(x: number, y: number): [number, number] { return [camX + (x * dpr) / pix, camY + (y * dpr) / (pix * sq)]; }
+function toWorld(x: number, y: number): [number, number] { if (on3d && v3d) return v3d.toWorld(x, y); return [camX + (x * dpr) / pix, camY + (y * dpr) / (pix * sq)]; }
 
 function updateFx(dt: number) {
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -823,7 +825,7 @@ function render(alpha: number, dt: number) {
   const hthNow = s.rift.kind === "hideout";
   const use3d = !!v3d && profile.settings.view3d !== false && !hthNow && v3d.ready;
   if (!use3d) v3d?.hide();
-  sq = use3d ? S3D : 1;
+  on3d = use3d;
   const H = H0 / sq; // world-y the view covers (more when the ground is tilted away)
   const k = Math.min(1, dt * 12);
   camX += (px - W / 2 - camX) * k; camY += (py - H / 2 - camY) * k;
@@ -834,22 +836,33 @@ function render(alpha: number, dt: number) {
   g.imageSmoothingEnabled = false;
   lights.clear();
   if (use3d) {
-    const md3 = sim?.rift.map ? MAP[sim.rift.map] : undefined;
-    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, mapCanvas!, md3?.theme);
-    v3d!.render({ sx, sy, W, H: H0, pix, pxW: canvas.width, pxH: canvas.height, dpr }, s.players.map((q) => ({
-      pid: q.pid, cls: q.cls, x: lerp(q.px, q.x, alpha), y: lerp(q.py, q.y, alpha), fx: q.fx, fy: q.fy, moving: q.moving,
-      hidden: q.dead || (q.colossusT ?? 0) > 0, look: (q as any).look, me: q.pid === ME,
-    })), dt);
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.restore();
-  } else {
-    g.fillStyle = (sim?.rift.kind === "hideout" ? hideoutTheme(sim.rift.hideout?.theme).map.void : sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0e0a14"; g.fillRect(0, 0, W, H);
+    // the 3D layer draws the whole world; this canvas keeps only the vignette, HUD and text
+    const md3 = s.rift.map ? MAP[s.rift.map] : undefined;
+    v3d!.setMap(s.map.tiles, s.map.w, s.map.h, s.map.ts, md3?.theme);
+    v3d!.render({
+      s, alpha, dt, me: ME, tx: camX + W / 2, ty: camY + H / 2, viewH: H0, pxW: canvas.width, pxH: canvas.height, dpr, shake, hurt: hurtFlash,
+      particles, rings, arcs, bolts, shrineR: RIFT.bounty.shrineRadius,
+      show: (l: Loot) => RARITY_ORDER_IDX(l.item.rarity) >= RARITY_ORDER_IDX(profile.filter),
+      lootColor: (l: Loot) => (l.item.quality === "primal" ? "#ff3b3b" : (l.item.set && SET[l.item.set]?.color) || RARITY_COLOR[l.item.rarity]),
+      enemyDef: (k: string) => ENEMIES[k as keyof typeof ENEMIES],
+      interval: (q: Player) => { for (const id of q.skills) { const iv = q.sk[id]?.p.interval; if (iv) return iv; } return 0; },
+      shotFx: (pr: Projectile) => fxOf(pr.pid, pr.skill)?.main,
+      auraColor: (q: Player) => (q.aura ? AURA[q.aura]?.color : undefined),
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(pix, 0, 0, pix, 0, 0);
+    drawVignette(g, W, H0, s);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    drawHud(s, sx, sy, performance.now() / 1000);
+    return;
   }
+  g.fillStyle = (sim?.rift.kind === "hideout" ? hideoutTheme(sim.rift.hideout?.theme).map.void : sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0e0a14"; g.fillRect(0, 0, W, H);
   g.save();
   g.translate(-sx, -sy);
   const t = performance.now() / 1000;
   const hth = s.rift.kind === "hideout" ? hideoutTheme(s.rift.hideout?.theme) : undefined;
   if (hth?.map.open) drawThemeUnder(g, s.map, hth, t);
-  if (!use3d) g.drawImage(mapCanvas!, sx, sy, W, H, sx, sy, W, H);
+  g.drawImage(mapCanvas!, sx, sy, W, H, sx, sy, W, H);
   if (hth) drawThemeFloor(g, s.map, hth, t, s.rift.hideout?.layout);
   const onScreen = (x: number, y: number, m = 40) => x > sx - m && x < sx + W + m && y > sy - m && y < sy + H + m;
 
@@ -999,8 +1012,7 @@ function render(alpha: number, dt: number) {
   for (const q of s.players) {
     if (q.dead) { list.push({ y: q.y, f: () => drawFallen(g, q, q.x, q.y, t) }); continue; }
     const qx = lerp(q.px, q.x, alpha), qy = lerp(q.py, q.y, alpha);
-    if (use3d && !((q.colossusT ?? 0) > 0)) list.push({ y: qy, f: () => hero3dMarks(g, q, qx, qy, t) });
-    else list.push({ y: qy, f: up(qx, qy, () => drawHero(g, q, qx, qy, t)) });
+    list.push({ y: qy, f: up(qx, qy, () => drawHero(g, q, qx, qy, t)) });
     const pt = pets.get(q.pid);
     if (pt && bank.pets[q.pet]) list.push({ y: pt.y, f: up(pt.x, pt.y, () => drawPet(g, q, pt, t)) });
   }
@@ -1048,7 +1060,7 @@ function render(alpha: number, dt: number) {
   {
     const gloom = s.rift.mods.includes("gloom");
     const amb = (hth ? (hth.map.open ? 0.1 : 0.2) : 0.36) + (gloom ? 0.22 : 0);
-    lights.render(g, sx, sy, W, H, use3d ? 0 : amb, hth ? "#0a0814" : (sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0a0614");
+    lights.render(g, sx, sy, W, H, amb, hth ? "#0a0814" : (sim?.rift.map && MAP[sim.rift.map]?.theme.void) || "#0a0614");
   }
   g.lineWidth = 1;
   for (const a of arcs) {
@@ -1079,7 +1091,11 @@ function render(alpha: number, dt: number) {
   if (hth) drawThemeAir(g, s.map, hth, t);
   g.restore();
   g.setTransform(pix, 0, 0, pix, 0, 0);
-  const H1 = H0;
+  drawVignette(g, W, H0, s);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  drawHud(s, sx, sy, t);
+}
+function drawVignette(g: CanvasRenderingContext2D, W: number, H1: number, s: SimState) {
   const dark = s.rift.mods.includes("gloom");
   if (!vignette || vignette.width !== Math.ceil(W) || vignette.height !== Math.ceil(H1) || vignetteDark !== dark) {
     vignette = document.createElement("canvas"); vignette.width = Math.ceil(W); vignette.height = Math.ceil(H1); vignetteDark = dark;
@@ -1090,8 +1106,6 @@ function render(alpha: number, dt: number) {
   }
   g.imageSmoothingEnabled = true;
   g.drawImage(vignette, 0, 0, W, H1);
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  drawHud(s, sx, sy, t);
 }
 const RARITY_IDX: Record<string, number> = { common: 0, magic: 1, rare: 2, legendary: 3, set: 4, mythic: 5 };
 const RARITY_ORDER_IDX = (r: string) => RARITY_IDX[r] ?? 0;
@@ -1269,14 +1283,6 @@ function drawHero(g: CanvasRenderingContext2D, p: Player, x: number, y: number, 
   if (au && !ending) auraFront(g, au, x, y - fr.h * sc / 2, t);
   if (profile.settings.hpbar && !p.dead) hpOverHead(g, p, x, y - fr.h - 3);
 }
-/** The 2D parts around a 3D hero: ground ring for buffs, light, aura glow, life bar over the head. */
-function hero3dMarks(g: CanvasRenderingContext2D, p: Player, x: number, y: number, t: number) {
-  shadow(g, x, y, 7);
-  if (p.buff.t > 0) { g.globalAlpha = 0.3 + 0.1 * Math.sin(t * 8); g.strokeStyle = p.buff.armorPct ? "#ffd23f" : "#7dff9a"; g.beginPath(); g.ellipse(x, y, 13, 6, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
-  const au = p.aura ? AURA[p.aura] : undefined, ending = (p.auraT ?? 0) < 1.5 && Math.floor(t * 8) % 2 === 0;
-  lights.add(x, y - 8, p.pid === ME ? 78 : 60, 1, au && !ending ? au.color : undefined);
-  if (profile.settings.hpbar && !p.dead) { g.save(); g.translate(x, y); g.scale(1, 1 / sq); hpOverHead(g, p, 0, -HERO_H * sq - 4); g.restore(); }
-}
 /** What your gear shows on the hero: the set you wear 4+ pieces of (6 = full set), and your legendary slots. */
 type GearLook = { set?: string; full: boolean; weapon?: string; helm: boolean; boots: boolean; mythic: boolean; primal: boolean };
 function gearLook(p: Player): GearLook {
@@ -1370,6 +1376,31 @@ const SHORT: Record<string, string> = { cleave: "Cleave", ember_lance: "Lance", 
   spark: "Spark", magic_missile: "Missile", static_touch: "Touch", chain_lightning: "Chain", arcane_orb: "Orb", thunderstorm: "Storm", disintegrate: "Beam", blink: "Blink", mana_shield: "Shield", static_field: "Field", storm_avatar: "Avatar", black_hole: "Hole", arcane_torrent: "Torrent",
   rivet_shot: "Rivet", bone_mallet: "Mallet", bone_turret: "Turret", spike_ward: "Spikes", marrow_mortar: "Mortar", scrap_burst: "Burst", war_totem: "Totem", mending_lantern: "Lantern", recoil_vault: "Vault", bone_plating: "Plating", overcharge: "Charge", ossuary_colossus: "Colossus", bone_battery: "Battery",
   searing_strike: "Sear", shield_bash: "Bash", whirling_ash: "Whirl", molten_hammer: "Hammer", iron_skin: "Iron", chain_hook: "Hook", phoenix_form: "Phoenix", inferno_pillar: "Inferno", bone_shot: "Bone", shadow_knives: "Knives", hex_rain: "Rain", soulpiercer: "Pierce", smoke_veil: "Smoke", night_hunt: "Hunt", banshee_wail: "Wail" };
+/** 3D view: how tall an enemy model stands, in game px (for bars and names over it) */
+function enemyTop(e: Enemy) { return (e.kind === "king" ? 52 : e.kind === "guardian" ? 40 : e.r * 2.4 + 10) * (e.scale || 1) * (e.elite ? 1.15 : 1); }
+/** 3D view: life bars over heroes and hurt enemies, drawn sharp at screen resolution */
+function worldBars(c: CanvasRenderingContext2D, s: SimState, wp: (x: number, y: number, h: number) => [number, number], W: number, H: number) {
+  const z = pix / dpr;
+  const bar = (x: number, y: number, w: number, k: number, col: string, extra?: number) => {
+    if (x < -40 || x > W + 40 || y < -20 || y > H + 20) return;
+    const bx = Math.round(x - w / 2), by = Math.round(y);
+    c.fillStyle = "#140c1c"; c.fillRect(bx - 1, by - 1, w + 2, 6);
+    c.fillStyle = col; c.fillRect(bx, by, Math.round(w * Math.max(0, Math.min(1, k))), 4);
+    if (extra) { c.fillStyle = "#bfe8ff"; c.fillRect(bx, by, Math.round(w * Math.min(1, extra)), 1.5); }
+  };
+  for (const e of s.enemies) {
+    if (e.dead || !(e.hp < e.maxHp || e.elite) || e.kind === "guardian" || e.kind === "king") continue;
+    const [x, y] = wp(e.x, e.y, enemyTop(e));
+    bar(x, y, Math.max(18, (e.r * 2 + 2) * z * 0.8), e.hp / e.maxHp, e.elite ? "#c9a0ff" : "#d93a3a");
+  }
+  if (!profile.settings.hpbar) return;
+  for (const p of s.players) {
+    if (p.dead) continue;
+    const [x, y] = wp(p.x, p.y, (p.colossusT ?? 0) > 0 ? 56 : 32);
+    const k = p.hp / p.stats.maxHp;
+    bar(x, y, 16 * z * 0.8, k, k > 0.5 ? "#5ee06a" : k > 0.25 ? "#ffd23f" : "#ff4a4a", p.barrier && p.barrier > 0.5 ? p.barrier / p.stats.maxHp : 0);
+  }
+}
 function drawHud(s: SimState, sx: number, sy: number, t: number) {
   const c = ctx, S = dpr;
   c.save();
@@ -1378,10 +1409,13 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   const L = 10 + ins.left, T = 10 + ins.top;
   const font = (px: number) => `${px}px "GameFont", ui-monospace, monospace`;
   c.textAlign = "center"; c.textBaseline = "middle";
+  /** a world point (game px, lifted h px) on screen in CSS px */
+  const wp = (x: number, y: number, h: number): [number, number] => (on3d && v3d ? v3d.project(x, y, h) : [((x - sx) * pix) / S, ((y - sy - h) * pix) / S]);
+  if (on3d) worldBars(c, s, wp, W, H);
   for (const n of nums) {
     const k = n.t / 0.8;
     const scale = n.t < 0.08 ? 1 + (1 - n.t / 0.08) * 0.8 : 1;
-    const px = ((n.x - sx) * pix) / S, py = ((n.y - sy - n.t * 22) * pix) / S;
+    const [px, py] = wp(n.x, n.y, n.t * 22 + (on3d ? 14 : 0));
     c.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
     c.font = font(Math.round(13 * n.size * scale));
     c.lineWidth = 3; c.strokeStyle = "#140c1c"; c.strokeText(n.text, px, py);
@@ -1390,7 +1424,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.globalAlpha = 1;
   // hideout station and portal names, drawn sharp at screen resolution
   for (const lb of hideLabels) {
-    const px = ((lb.x - sx) * pix) / S, py = ((lb.y - sy) * pix) / S, fs = Math.round((lb.size * pix) / S * 0.9);
+    const [px, py] = wp(lb.x, lb.y, 0), fs = Math.round((lb.size * pix) / S * 0.9);
     c.font = font(fs); c.textBaseline = "alphabetic";
     const w = c.measureText(lb.text).width;
     c.fillStyle = "rgba(10,6,14,0.75)"; c.fillRect(px - w / 2 - 4, py - fs * 0.85, w + 8, fs * 1.1);
@@ -1401,7 +1435,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.font = font(11);
   for (const l of s.loot) {
     if (l.owner !== ME || l.item.rarity === "common" || RARITY_ORDER_IDX(l.item.rarity) < RARITY_ORDER_IDX(profile.filter)) continue;
-    const px = ((l.x - sx) * pix) / S, py = ((l.y - sy - 14) * pix) / S;
+    const [px, py] = wp(l.x, l.y, on3d ? 18 : 14);
     if (px < -50 || px > W + 50 || py < -20 || py > H + 20) continue;
     const name = (l.item.quality ? l.item.quality[0].toUpperCase() + l.item.quality.slice(1) + " " : "") + l.item.name;
     c.lineWidth = 3; c.strokeStyle = "#000"; c.strokeText(name, px, py);
@@ -1411,7 +1445,7 @@ function drawHud(s: SimState, sx: number, sy: number, t: number) {
   c.font = font(10);
   for (const e of s.enemies) {
     if (e.dead || !e.elite) continue;
-    const px = ((e.x - sx) * pix) / S, py = ((e.y - sy - e.r * 2 - 14) * pix) / S;
+    const [px, py] = wp(e.x, e.y, on3d ? enemyTop(e) + 10 : e.r * 2 + 14);
     if (px < -50 || px > W + 50 || py < -20 || py > H + 20) continue;
     const txt = e.affixes.map((a) => a[0].toUpperCase() + a.slice(1)).join(" · ");
     c.lineWidth = 3; c.strokeStyle = "#000"; c.strokeText(txt, px, py); c.fillStyle = "#c9a0ff"; c.fillText(txt, px, py);

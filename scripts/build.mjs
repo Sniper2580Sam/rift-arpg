@@ -9,8 +9,7 @@ const res = await build({
 const js = res.outputFiles[0].text.replace(/<\/script/g, "<\\/script");
 const font = readFileSync("assets/jersey10-latin.woff2").toString("base64");
 // 3D heroes (test): the baked MakeHuman body and the animation clips, gzipped, as base64 globals
-const mh = readFileSync("assets/3d/mh.bin.gz").toString("base64"), anim = readFileSync("assets/3d/xbot-anim.glb.gz").toString("base64");
-const html = readFileSync("index.html", "utf8").replace("/*FONT*/", font).replace("<script>/*GAME*/</script>", () => `<script>window.MHDATA="${mh}";window.ANIMDATA="${anim}";</script><script>${js}</script>`);
+const html = readFileSync("index.html", "utf8").replace("/*FONT*/", font).replace("<script>/*GAME*/</script>", () => `<script>${js}</script>`);
 mkdirSync("dist", { recursive: true });
 const out = live ? "dist/index.live.html" : "dist/index.html";
 writeFileSync(out, html);
