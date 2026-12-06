@@ -116,3 +116,20 @@ export function drive(s: Voice, amount: number): AudioNode {
 }
 
 export const note = (semis: number, base = 440) => base * Math.pow(2, semis / 12);
+
+/** Decoded recorded takes by id (filled by the engine before anything renders). */
+export const SAMPLES: Record<string, AudioBuffer[]> = {};
+export interface SmpOpts { vol?: number; at?: number; rate?: number; take?: number; lp?: number; hp?: number }
+/** Layer a recorded take. Variants step through the takes; missing samples are skipped (the synth layers still play). */
+export function smp(s: Voice, id: string, o: SmpOpts = {}, dest: AudioNode = s.out) {
+  const takes = SAMPLES[id]; if (!takes || !takes.length) return;
+  const i = o.take ?? Math.round(s.v * (takes.length - 1));
+  const src = s.c.createBufferSource(); src.buffer = takes[((i % takes.length) + takes.length) % takes.length];
+  src.playbackRate.value = o.rate ?? 1;
+  const g = s.c.createGain(); g.gain.value = o.vol ?? 1;
+  let head: AudioNode = src;
+  if (o.lp) { const f = s.c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = o.lp; head.connect(f); head = f; }
+  if (o.hp) { const f = s.c.createBiquadFilter(); f.type = "highpass"; f.frequency.value = o.hp; head.connect(f); head = f; }
+  head.connect(g); g.connect(dest);
+  src.start(o.at ?? 0);
+}

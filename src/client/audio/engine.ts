@@ -1,7 +1,8 @@
 // Sound engine: one AudioContext, a mixer (master → limiter → speakers, with music / sfx / ui /
 // ambience buses), a voice limiter, positional pan and distance, and a cache of pre-rendered sounds.
 // Client-only presentation: nothing here reads or writes the sim, so lockstep stays deterministic.
-import { prng } from "./synth";
+import { prng, SAMPLES } from "./synth";
+import { SAMPLE_DATA } from "./samples.gen";
 import { SOUNDS, Bus, SoundDef } from "./sounds";
 
 export type { Bus };
@@ -78,6 +79,8 @@ export function unlockAudio() {
   if (!ctx) build();
   if (ctx && ctx.state !== "running" && !document.hidden) ctx.resume().catch(() => {});
 }
+/** Test hook: decode recorded takes without an AudioContext. */
+export function loadSamples() { return decodeSamples(); }
 export function audioReady() { return !!ctx && ctx.state === "running"; }
 
 export function setMuted(v: boolean) { muted = v; applyMaster(); }
@@ -120,9 +123,37 @@ async function renderOne(name: string, d: SoundDef) {
   rendered.set(name, out);
 }
 /** Render queued sounds one at a time so a phone never stalls. */
+let samplesReady: Promise<void> | null = null;
+/** Decode the recorded takes once, at the render rate, trimming any encoder silence at the start. */
+function decodeSamples(): Promise<void> {
+  const OAC: typeof OfflineAudioContext | undefined = (window as any).OfflineAudioContext ?? (window as any).webkitOfflineAudioContext;
+  if (!OAC) return Promise.resolve();
+  const dc = new OAC(1, 1, RENDER_RATE);
+  const one = (b64: string) => new Promise<AudioBuffer | null>((res) => {
+    const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    try {
+      const p = dc.decodeAudioData(u8.buffer, (b) => res(b), () => res(null)) as unknown as Promise<AudioBuffer> | undefined;
+      if (p && typeof p.catch === "function") p.catch(() => res(null));
+    } catch { res(null); }
+  }).then((b) => (b ? trimStart(dc, b) : null));
+  return Promise.all(Object.entries(SAMPLE_DATA).map(async ([id, takes]) => {
+    const bufs = (await Promise.all(takes.map(one))).filter((b): b is AudioBuffer => !!b);
+    if (bufs.length) SAMPLES[id] = bufs;
+  })).then(() => undefined);
+}
+function trimStart(c: BaseAudioContext, b: AudioBuffer): AudioBuffer {
+  const d = b.getChannelData(0); let i = 0;
+  while (i < d.length && Math.abs(d[i]) < 0.004) i++;
+  i = Math.max(0, i - 16);
+  if (i < 32) return b;
+  const out = c.createBuffer(1, d.length - i, b.sampleRate); out.getChannelData(0).set(d.subarray(i)); return out;
+}
 async function pump() {
   if (renderBusy) return;
   renderBusy = true;
+  if (!samplesReady) samplesReady = decodeSamples().catch(() => {});
+  await samplesReady;
   while (renderQueue.length) {
     const name = renderQueue.shift()!;
     if (rendered.has(name) || !SOUNDS[name]) continue;

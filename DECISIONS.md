@@ -347,3 +347,8 @@ Every skill effect in the Shop has a Preview button. The preview box shows your 
 - Volumes are per device (localStorage rift-arpg.audio.v1); the existing Sound on/off stays in the profile.
 - Audio reads sim events only and never writes to the sim, so lockstep stays deterministic.
 - Next slices: adaptive music (hideout, rifts, guardians, bosses), ambience per map.
+
+## 2026-12-06: Sound engine slice 2: recorded sounds mixed with the synth (Samuel)
+- Samuel chose a mix: free recorded CC0 sounds layered under/over the synth for the core sounds (hits, kills, skills, loot, bosses, UI). Synth keeps element flavour and variety.
+- 28 sound groups (about 260 KB of 48 kbps mono MP3, base64 in src/client/audio/samples.gen.ts so the single-file build still works; build grew about 350 KB). Rebuild with `node tools/pack_sfx.mjs SQ=.. KI=.. KZ=..` from tools/sfx-manifest.json. Credits in tools/SFX_CREDITS.md. All CC0, no credit needed.
+- Engine decodes the takes once at 32 kHz, then bakes layered sounds as before, so playback cost is unchanged. A missing sample is skipped and the synth layers still play.
